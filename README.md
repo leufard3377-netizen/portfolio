@@ -1,0 +1,79 @@
+# Leufard Vallega: portfolio
+
+The one-page portfolio of Leufard Vallega (Ford), AI video editor. It is plain HTML, CSS and
+JavaScript with no build step, served by GitHub Pages at
+https://leufard3377-netizen.github.io/portfolio/.
+
+| Path | What it is |
+|---|---|
+| `index.html` | the page: hero, about, work, contact |
+| `css/style.css`, `js/main.js` | styles and behaviour (no libraries) |
+| `assets/video/`, `assets/img/posters/` | the web videos and their poster frames |
+| `assets/img/` | photo, link preview image (`og.jpg`) and icons |
+| `tools/prepare_media.py` | makes the web videos, posters and photo from `raw/` |
+| `tools/render_assets.py` | renders `og.jpg` and the PNG icons |
+| `raw/` | the original files; git ignores this folder, so it is never committed |
+| `tests/` | Python checks and the browser test page |
+
+You need Python 3.12 and ffmpeg (with ffprobe) on your PATH.
+
+## Run it locally
+
+```
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Then open http://localhost:8000/. (`--bind 127.0.0.1` keeps the server private to this PC.)
+
+## See the animations when Windows animations are off
+
+The site follows the system's reduced-motion setting. When Windows animation effects are off
+(Settings > Accessibility > Visual effects), the browser asks for reduced motion and the site
+shows everything without animating. To preview the animations anyway, add `?motion=on`:
+http://localhost:8000/?motion=on. `?motion=off` does the opposite.
+
+## Add a video
+
+1. Put the original file in `raw/`.
+2. Add an entry to `MEDIA` in `tools/prepare_media.py`, in the order the cards appear:
+   `{"slug": "my-video", "source": "my video.mp4", "frame": "9:16"}`.
+   `"9:16"` crops to 9:16; `"native"` keeps the source frame (as for the 4:5 videos).
+3. Run `python tools/prepare_media.py --only my-video`. It writes `assets/video/my-video.mp4`
+   and `assets/img/posters/my-video.jpg` and prints the size. A file that comes out at 8 MB or
+   more is redone in two passes; if it is still too big, the script names it and stops with an error.
+4. In `index.html`, copy a whole card (`<li class="card reveal">` to `</li>`) into the right
+   group. Change the slug in every path, the title, the description, the `aria-label`, the
+   poster's `alt`, and `data-w`/`data-h` plus the poster's `width`/`height` to the size the
+   script printed. For several videos on one card, list them all in `data-videos`, separated
+   by spaces, as the Real Estate Reel card does.
+5. Tell the tests: add the slug and its size to `EXPECTED_SIZES` in `tests/test_media.py` (in the
+   same order as `MEDIA`), and the card to `GROUPS` in `tests/test_site.py`.
+6. Run the tests (below).
+
+## Run the tests
+
+```
+python -m unittest discover -s tests -v
+```
+
+This checks the media files, the page's text, links, cards and tags.
+
+For the behaviour and animations, start the local server and open
+http://localhost:8000/tests/browser/run.html in a full-size window. Keep that tab in front:
+browsers slow down background tabs and the timing tests then fail. A run takes about a minute,
+and the results list on the right ends with `DONE`. Add `?grep=lightbox` (any word) to run only
+the tests whose names contain it.
+
+## Remake the link preview image and icons
+
+```
+python tools/render_assets.py
+```
+
+It renders `assets/img/og.jpg` from `tools/og-card.html` and the PNG icons from
+`assets/img/favicon.svg`. It needs Microsoft Edge.
+
+## Deploy
+
+GitHub Pages publishes the `main` branch. Commit and push to `main`, and the site updates within
+a few minutes. Never commit `raw/` or any file over 50 MB.

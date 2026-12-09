@@ -46,6 +46,23 @@ T.test('no-JS: complete page, MP4 links, nav links in a row on phones', async ()
   T.assert($(doc, '.nav__link[href="#contact"]').getBoundingClientRect().width > 0, 'links shown');
   T.eq(root.scrollWidth, root.clientWidth, 'no horizontal overflow');
 });
+// Without JS (or when the 3 s failsafe fires) the phone bar wraps into two rows: brand, then links.
+T.test('no-JS: on a phone the two-row nav bar has room above the brand', async () => {
+  const { win, doc } = await T.openSite({ strip: 'scripts', width: 375 });
+  const r = doc.createRange(); r.selectNodeContents($(doc, '.nav__brand'));
+  const top = r.getBoundingClientRect().top;
+  T.assert(top >= 8, 'brand text starts ' + top.toFixed(1) + 'px from the top');
+  const nav = $(doc, '.nav').getBoundingClientRect();
+  const rows = ['.nav__brand', '.nav__menu'].map(s => s + ' ' + Math.round($(doc, s).getBoundingClientRect().top) + '-' + Math.round($(doc, s).getBoundingClientRect().bottom)).join(', ');
+  T.assert($(doc, '.nav__link[href="#work"]').getBoundingClientRect().bottom <= nav.bottom + 0.5, 'links inside the bar');
+  T.near(parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop), nav.height, 0.5, 'anchors land below the bar (' + rows + ')');
+});
+T.test('no-JS: where the nav fits one row the bar stays 64px', async () => {
+  const { doc } = await T.openSite({ strip: 'scripts', width: 700 });
+  const mid = s => { const b = $(doc, s).getBoundingClientRect(); return (b.top + b.bottom) / 2; };
+  T.near(mid('.nav__link[href="#work"]'), mid('.nav__brand'), 2, 'brand and links share one row');
+  T.near($(doc, '.nav').getBoundingClientRect().height, 64, 0.5, 'bar height');
+});
 T.test('nav: backdrop fades in after 40px of scrolling', async () => {
   const { win, doc } = await T.openSite();
   const nav = $(doc, '.nav'), backdrop = () => win.getComputedStyle(nav, '::before').opacity;
