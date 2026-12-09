@@ -60,6 +60,13 @@
       toggle.focus();
     }
   });
+  // A tap anywhere but the menu (the brand, the page below) closes it too. iOS sends no click for
+  // a tap on plain content, so a touch closes it on pointerdown.
+  const outside = e => {
+    if (nav.classList.contains('is-open') && !e.target.closest('.nav__menu, .nav__toggle')) setMenu(false);
+  };
+  document.addEventListener('pointerdown', outside);
+  document.addEventListener('click', outside);
   // Crossing the 768px line either way leaves the menu closed (it only exists below it).
   window.matchMedia('(min-width: 768px)').addEventListener('change', () => setMenu(false));
 
@@ -196,7 +203,8 @@
     videos = a.dataset.videos.trim().split(/\s+/);
     lightbox.style.setProperty('--rw', a.dataset.w);
     lightbox.style.setProperty('--rh', a.dataset.h);
-    root.style.setProperty('--scrollbar', window.innerWidth - root.clientWidth + 'px');
+    // Opened during a close's fade, the page is still locked (no scrollbar): keep the gap measured then.
+    if (!root.classList.contains('is-locked')) root.style.setProperty('--scrollbar', window.innerWidth - root.clientWidth + 'px');
     root.classList.add('is-locked');
     clearTimeout(closeTimer);
     lightbox.hidden = false;
@@ -239,11 +247,22 @@
     }
   }
 
+  // The second click of a double-click on a card lands on the lightbox the first one opened: the
+  // rest of that click sequence must not close it, pause the video or turn it fullscreen.
+  let openingClicks = false;
   cardLinks.forEach(a => a.addEventListener('click', e => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // new tab, download…
     e.preventDefault();
     open(a);
+    openingClicks = true;
   }));
+  lightbox.addEventListener('click', e => {
+    if (e.detail < 2) openingClicks = false; // a new click sequence belongs to the dialog again
+    else if (openingClicks) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  lightbox.addEventListener('dblclick', e => {
+    if (openingClicks) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   closeBtn.addEventListener('click', close);
   $$('[data-close]', lightbox).forEach(el => el.addEventListener('click', close));
   prevBtn.addEventListener('click', () => load(index - 1));

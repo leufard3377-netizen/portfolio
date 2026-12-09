@@ -1,4 +1,4 @@
-import sys, tempfile, unittest
+import subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -31,16 +31,28 @@ class GeometryTest(unittest.TestCase):
         self.assertEqual(pm.two_pass_kbps(30.0), 1898)
         self.assertEqual(pm.two_pass_kbps(34.737), 1622)
 
+class RotationTest(unittest.TestCase):
+    def test_probe_gives_the_size_a_rotated_clip_is_shown_at(self):
+        """Phone clips are often stored on their side with a rotation flag. ffmpeg turns them
+        upright when it encodes, so the crop and scale must be worked out on the upright size."""
+        with tempfile.TemporaryDirectory() as d:
+            flat, turned = Path(d, "flat.mp4"), Path(d, "turned.mp4")
+            subprocess.run(pm.FFMPEG + ["-f", "lavfi", "-i", "color=black:s=64x36:d=0.2", "-c:v", "libx264", str(flat)], check=True)
+            subprocess.run(pm.FFMPEG + ["-display_rotation", "90", "-i", str(flat), "-c", "copy", str(turned)], check=True)
+            self.assertEqual([(i["width"], i["height"]) for i in map(pm.probe, (flat, turned))], [(64, 36), (36, 64)])
+
 class MappingTest(unittest.TestCase):
-    def test_thirteen_slugs_in_spec_order(self):
+    def test_slugs_in_spec_order(self):
         self.assertEqual([m["slug"] for m in pm.MEDIA], list(EXPECTED_SIZES))
     def test_every_source_is_in_raw(self):
+        if not (ROOT / "raw").is_dir():
+            self.skipTest("no raw/ folder: it is git-ignored, so a fresh clone has none")
         for m in pm.MEDIA:
             self.assertTrue((ROOT / "raw" / m["source"]).is_file(), m["source"])
     def test_only_zunari_and_podcast_keep_their_frame(self):
         self.assertEqual({m["slug"] for m in pm.MEDIA if m["frame"] == "native"}, {"zunari", "podcast-clips"})
     def test_select(self):
-        self.assertEqual(len(pm.select(pm.MEDIA, None)), 13)
+        self.assertEqual(pm.select(pm.MEDIA, None), pm.MEDIA)
         self.assertEqual([m["slug"] for m in pm.select(pm.MEDIA, ["washweb"])], ["washweb"])
         with self.assertRaisesRegex(ValueError, "nope"):
             pm.select(pm.MEDIA, ["nope"])

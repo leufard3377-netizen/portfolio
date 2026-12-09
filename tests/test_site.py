@@ -75,7 +75,8 @@ class SiteTest(unittest.TestCase):
         targets = (find_all(self.doc, "h2") + find_all(self.doc, "h3") + find_all(self.doc, "li", cls="card")
                    + find_all(self.doc, "p", cls="section__subtitle") + find_all(self.doc, "p", cls="about__body")
                    + find_all(self.doc, "p", cls="contact__line") + find_all(self.doc, "p", cls="contact__cta"))
-        self.assertEqual(len(targets), 3 + 5 + 11 + 1 + 1 + 2 + 1)
+        cards = sum(len(cs) for _, cs in GROUPS)
+        self.assertEqual(len(targets), 3 + (1 + len(GROUPS)) + cards + 1 + 1 + 2 + 1)
         for n in targets:
             self.assertIn("reveal", n.attrs.get("class", "").split(), f"{n.tag}: {n.text()[:30]}")
 

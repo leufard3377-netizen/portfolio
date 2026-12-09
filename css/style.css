@@ -139,7 +139,7 @@ button {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.93); /* muted links keep 4.5:1 even over black content */
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--hairline);
@@ -542,6 +542,8 @@ html:not(.js) .nav::before { opacity: 1; }
   display: grid;
   place-items: center;
 }
+/* While it fades out after closing, clicks go through to the page. */
+.lightbox:not(.is-open) { pointer-events: none; }
 .lightbox__backdrop {
   position: absolute;
   inset: 0;
@@ -743,4 +745,18 @@ html.anim { scroll-behavior: smooth; }
   }
   .anim .nav.is-open .nav__menu { transform: none; }
   .anim .nav__toggle-bar { transition: transform var(--dur-fast) var(--ease); }
+}
+
+/* Print / Save as PDF: every section in its final state, scrolled to or not. */
+@media print {
+  .anim .reveal,
+  .anim .services__item {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .anim .contact__underline::after {
+    transform: none;
+    transition: none;
+  }
 }

@@ -99,16 +99,22 @@ def oversized(paths: list) -> list:
 def probe(path: Path) -> dict:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries",
-         "stream=codec_type,codec_name,width,height:format=duration", "-of", "json", str(path)],
+         "stream=codec_type,codec_name,width,height:stream_side_data=rotation:format=duration",
+         "-of", "json", str(path)],
         capture_output=True, text=True, encoding="utf-8", check=True).stdout
     data = json.loads(out)
     streams = data.get("streams", [])
     video = next(s for s in streams if s.get("codec_type") == "video")
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
     duration = data.get("format", {}).get("duration")
+    width, height = int(video["width"]), int(video["height"])
+    # Phone clips are often stored on their side with a rotation flag. ffmpeg turns them upright
+    # when it encodes, so report the size as shown: a quarter turn swaps width and height.
+    if any(int(sd.get("rotation", 0)) % 180 for sd in video.get("side_data_list", [])):
+        width, height = height, width
     return {
-        "width": int(video["width"]),
-        "height": int(video["height"]),
+        "width": width,
+        "height": height,
         "duration": float(duration) if duration is not None else None,
         "vcodec": video.get("codec_name"),
         "acodec": audio.get("codec_name") if audio else None,

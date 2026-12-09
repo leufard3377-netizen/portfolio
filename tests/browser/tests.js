@@ -54,7 +54,8 @@ T.test('no-JS: complete page, MP4 links, nav links in a row on phones', async ()
   const root = doc.documentElement;
   T.assert(!root.classList.contains('js'), 'no js class');
   const links = $$(doc, '.card__media');
-  T.eq(links.length, 11, 'cards');
+  const cards = $$(doc, '.card');
+  T.assert(cards.length > 0 && links.length === cards.length, 'an MP4 link on each of the ' + cards.length + ' cards');
   for (const a of links) T.assert(/^assets\/video\/[a-z0-9-]+\.mp4$/.test(a.getAttribute('href')), 'mp4 href');
   for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
   T.eq(win.getComputedStyle($(doc, '.nav__toggle')).display, 'none', 'no hamburger');
@@ -85,6 +86,19 @@ T.test('nav: backdrop fades in after 40px of scrolling', async () => {
   await T.wait(500); T.eq(backdrop(), '1', 'backdrop shown');
   await T.scrollToY(win, 39); T.assert(!nav.classList.contains('is-scrolled'), 'at 39');
   await T.wait(500); T.eq(backdrop(), '0', 'backdrop hidden');
+});
+// The muted links must stay readable (WCAG AA, 4.5:1) with the darkest content, black, scrolled
+// under the frosted backdrop.
+T.test('nav: muted links keep 4.5:1 contrast over black content', async () => {
+  const { win, doc } = await T.openSite();
+  const nums = s => s.match(/[\d.]+/g).map(Number);
+  const lum = rgb => rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const [r, g, b, a = 1] = nums(win.getComputedStyle($(doc, '.nav'), '::before').backgroundColor);
+  const back = lum([r, g, b].map(c => c * a));
+  const text = lum(nums(win.getComputedStyle($(doc, '.nav__link:not(.is-active)')).color).slice(0, 3));
+  const ratio = (back + 0.05) / (text + 0.05);
+  T.assert(ratio >= 4.5, 'contrast ' + ratio.toFixed(2) + ':1');
 });
 T.test('progress bar follows the scroll position', async () => {
   const { win, doc } = await T.openSite();
@@ -150,6 +164,24 @@ T.test('contact: underline draws from the left when the heading enters', async (
   await T.wait(1500);
   T.near(mtx(win, u, '::after').a, 1, 0.01, 'drawn');
 });
+// Print / Save as PDF must include every section, scrolled to or not: the page's print rules,
+// applied on screen, take a fresh page to its final state.
+T.test('print: sections not yet scrolled to still print', async () => {
+  const { win, doc } = await T.openSite();
+  T.eq(op(win, $(doc, '.contact__cta')), '0', 'hidden on screen before scrolling');
+  const print = [...doc.styleSheets]
+    .flatMap(s => { try { return [...s.cssRules]; } catch (e) { return []; } }) // cross-origin font CSS
+    .filter(r => r.media && r.media.mediaText === 'print');
+  T.assert(print.length > 0, 'print rules');
+  const style = doc.createElement('style');
+  style.textContent = print.map(r => [...r.cssRules].map(x => x.cssText).join('\n')).join('\n');
+  doc.head.appendChild(style);
+  for (const el of $$(doc, '.reveal, .services__item')) {
+    T.eq(op(win, el), '1', 'shown: ' + el.className);
+    T.eq(win.getComputedStyle(el).transform, 'none', 'in place: ' + el.className);
+  }
+  T.near(mtx(win, $(doc, '.contact__underline'), '::after').a, 1, 0.01, 'underline drawn');
+});
 T.test('phone menu: opens, and closes on a link tap, a second tap and Esc', async () => {
   const { win, doc } = await T.openSite({ width: 375 });
   const nav = $(doc, '.nav'), btn = $(doc, '.nav__toggle');
@@ -162,6 +194,18 @@ T.test('phone menu: opens, and closes on a link tap, a second tap and Esc', asyn
   btn.click(); key(win, doc, 'Escape');
   T.assert(!nav.classList.contains('is-open'), 'closed by Esc');
   T.eq(doc.activeElement, btn, 'focus back on the button');
+});
+// iOS sends no click for a tap on plain content, so a touch outside closes the menu on pointerdown.
+T.test('phone menu: a tap on the brand or outside the menu closes it', async () => {
+  const { win, doc } = await T.openSite({ width: 375 });
+  const nav = $(doc, '.nav'), btn = $(doc, '.nav__toggle'), isMenuOpen = () => nav.classList.contains('is-open');
+  const down = el => el.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
+  btn.click(); $(doc, '.nav__brand').click();
+  T.assert(!isMenuOpen(), 'closed by a tap on the brand');
+  btn.click(); down($(doc, '#about'));
+  T.assert(!isMenuOpen(), 'closed by a touch outside');
+  btn.click(); down($(doc, '.nav__links')); $(doc, '.nav__links').click();
+  T.assert(isMenuOpen(), 'a tap inside the menu leaves it open');
 });
 T.test('resizing to desktop with the phone menu open resets it and realigns the underline', async () => {
   const { win, doc, frame } = await T.openSite({ width: 375 });
@@ -365,6 +409,44 @@ T.test('lightbox: closing then quickly opening another card ends open on the new
   await T.wait(700);
   T.assert(isOpen(doc), 'open');
   T.assert(lbv(doc).getAttribute('src').endsWith('brightday.mp4'), 'new video');
+});
+// The lightbox fades out for 400 ms after closing; a click in that time is meant for the page.
+T.test('lightbox: while it fades out, a click reaches the page underneath', async () => {
+  const { win, doc } = await T.openSite();
+  const b = card(doc, 'Brightday');
+  await T.scrollToY(win, docY(win, b) - 100);
+  card(doc, 'Zunari').click(); key(win, doc, 'Escape');
+  const r = b.getBoundingClientRect(), hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  T.assert(b.contains(hit), 'the card gets it, not ' + (hit && hit.className));
+});
+// Opening during the fade happens while the page is still scroll-locked (no scrollbar), so the
+// gap measured at the first open must stay, or the page shifts sideways.
+T.test('lightbox: opening another card during the fade keeps the scrollbar gap', async () => {
+  const { win, doc } = await T.openSite();
+  const gap = () => doc.documentElement.style.getPropertyValue('--scrollbar');
+  card(doc, 'Zunari').click();
+  const first = gap();
+  T.assert(parseFloat(first) > 0, 'the page has a scrollbar (' + first + ')');
+  key(win, doc, 'Escape'); card(doc, 'Brightday').click();
+  T.eq(gap(), first, 'gap kept');
+});
+// The second click of a double-click on a card lands on the lightbox the first one opened: it must
+// not close it (backdrop), pause it or turn it fullscreen (video). A later double-click is the player's.
+T.test('lightbox: a double-click on a card leaves the video open and playing', async () => {
+  const { win, doc } = await T.openSite();
+  const click = (el, detail, type = 'click') => {
+    const e = new win.MouseEvent(type, { bubbles: true, cancelable: true, detail });
+    el.dispatchEvent(e);
+    return e;
+  };
+  click(card(doc, 'Brightday'), 1);
+  T.assert(isOpen(doc), 'open');
+  click($(doc, '.lightbox__backdrop'), 2);
+  T.assert(isOpen(doc), 'still open after the second click');
+  T.assert(click(lbv(doc), 2).defaultPrevented, 'second click kept from the player');
+  T.assert(click(lbv(doc), 2, 'dblclick').defaultPrevented, 'no fullscreen from the opening double-click');
+  click(lbv(doc), 1);
+  T.assert(!click(lbv(doc), 2).defaultPrevented, 'a later double-click is left to the player');
 });
 T.test('lightbox: refused autoplay leaves a usable player and no errors', async () => {
   const { win, doc } = await T.openSite();
