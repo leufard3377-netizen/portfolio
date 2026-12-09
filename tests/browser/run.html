@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Portfolio browser tests</title>
+  <style>
+    html, body { margin: 0; }
+    main {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 10;
+      width: 420px;
+      overflow: auto;
+      background: rgba(255, 255, 255, 0.96);
+      border-left: 1px solid #dddddd;
+      font: 12px/1.45 Consolas, ui-monospace, monospace;
+    }
+    #results { margin: 0; padding: 12px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <main><pre id="results"></pre></main>
+  <script src="harness.js"></script>
+  <script src="tests.js"></script>
+  <script>T.run();</script>
+</body>
+</html>

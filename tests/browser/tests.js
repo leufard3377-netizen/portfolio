@@ -1,0 +1,144 @@
+/* Browser tests for the portfolio; run from tests/browser/run.html (add ?grep=word to filter). */
+const $ = (doc, s) => doc.querySelector(s);
+const $$ = (doc, s) => [...doc.querySelectorAll(s)];
+const op = (win, el) => win.getComputedStyle(el).opacity;
+const mtx = (win, el, pseudo) => new win.DOMMatrix(win.getComputedStyle(el, pseudo).transform);
+const docY = (win, el) => el.getBoundingClientRect().top + win.scrollY;
+const key = (win, doc, k, extra = {}) => doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
+const SHOWN = '.reveal, .hero__label, .hero__tagline, .hero__actions, .hero__photo';
+
+T.test('classes: js and anim are set when motion is on', async () => {
+  const { win, doc } = await T.openSite();
+  T.assert(doc.documentElement.classList.contains('js') && doc.documentElement.classList.contains('anim'), 'classes');
+  T.eq(win.__lv, true, 'main.js ran');
+});
+T.test('classes: motion=off has no anim class and shows everything', async () => {
+  const { win, doc } = await T.openSite({ motion: 'off' });
+  T.assert(!doc.documentElement.classList.contains('anim'), 'no anim');
+  for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
+});
+T.test('failsafe: without main.js the page shows fully after 3 s', async () => {
+  const { win, doc } = await T.openSite({ strip: 'main' });
+  T.assert(doc.documentElement.classList.contains('anim'), 'anim was on');
+  await T.wait(3300);
+  const c = doc.documentElement.classList;
+  T.assert(!c.contains('js') && !c.contains('anim'), 'classes removed');
+  for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
+  for (const el of $$(doc, '.hero__word-inner')) T.eq(win.getComputedStyle(el).transform, 'none', 'name shown');
+});
+T.test('failsafe: dropping anim reveals everything, and main.js never re-adds it', async () => {
+  const { win, doc } = await T.openSite();
+  doc.documentElement.classList.remove('anim');
+  await T.frames(win);
+  for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
+  const src = await (await fetch('/js/main.js')).text();
+  T.assert(!/classList\.(add|toggle)\([^)]*['"]anim['"]/.test(src), 'main.js never adds anim');
+});
+T.test('no-JS: complete page, MP4 links, nav links in a row on phones', async () => {
+  const { win, doc } = await T.openSite({ strip: 'scripts', width: 375 });
+  const root = doc.documentElement;
+  T.assert(!root.classList.contains('js'), 'no js class');
+  const links = $$(doc, '.card__media');
+  T.eq(links.length, 11, 'cards');
+  for (const a of links) T.assert(/^assets\/video\/[a-z0-9-]+\.mp4$/.test(a.getAttribute('href')), 'mp4 href');
+  for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
+  T.eq(win.getComputedStyle($(doc, '.nav__toggle')).display, 'none', 'no hamburger');
+  T.assert($(doc, '.nav__link[href="#contact"]').getBoundingClientRect().width > 0, 'links shown');
+  T.eq(root.scrollWidth, root.clientWidth, 'no horizontal overflow');
+});
+T.test('nav: backdrop fades in after 40px of scrolling', async () => {
+  const { win, doc } = await T.openSite();
+  const nav = $(doc, '.nav'), backdrop = () => win.getComputedStyle(nav, '::before').opacity;
+  await T.scrollToY(win, 41); T.assert(nav.classList.contains('is-scrolled'), 'at 41');
+  await T.wait(500); T.eq(backdrop(), '1', 'backdrop shown');
+  await T.scrollToY(win, 39); T.assert(!nav.classList.contains('is-scrolled'), 'at 39');
+  await T.wait(500); T.eq(backdrop(), '0', 'backdrop hidden');
+});
+T.test('progress bar follows the scroll position', async () => {
+  const { win, doc } = await T.openSite();
+  const bar = $(doc, '.progress__bar'), max = doc.documentElement.scrollHeight - win.innerHeight;
+  await T.scrollToY(win, 0); T.near(mtx(win, bar).a, 0, 0.01, 'top');
+  await T.scrollToY(win, max / 2); T.near(mtx(win, bar).a, 0.5, 0.02, 'middle');
+  await T.scrollToY(win, max); T.near(mtx(win, bar).a, 1, 0.01, 'bottom');
+});
+T.test('nav: active link and underline follow the section in view', async () => {
+  const { win, doc } = await T.openSite();
+  await T.scrollToY(win, docY(win, $(doc, '#work')));
+  const link = $(doc, '.nav__link[href="#work"]');
+  T.assert(link.classList.contains('is-active') && link.getAttribute('aria-current') === 'true', 'work active');
+  T.eq($$(doc, '.nav__link.is-active').length, 1, 'only one');
+  await T.wait(800);
+  const ind = $(doc, '.nav__indicator');
+  T.assert(ind.classList.contains('is-ready') && op(win, ind) === '1', 'underline shown');
+  T.near(mtx(win, ind).e, link.offsetLeft, 1, 'underline x');
+  T.near(mtx(win, ind).a, link.offsetWidth / 100, 0.02, 'underline width');
+});
+T.test('nav: Contact is active at the bottom of a tall window', async () => {
+  const { win, doc } = await T.openSite({ height: 1200 });
+  await T.scrollToY(win, doc.documentElement.scrollHeight);
+  T.assert($(doc, '.nav__link[href="#contact"]').classList.contains('is-active'), 'contact active');
+});
+T.test('reveal: elements reveal once and stay revealed', async () => {
+  const { win, doc } = await T.openSite();
+  const h = $(doc, '#work .section__title');
+  T.eq(op(win, h), '0', 'hidden before');
+  T.near(mtx(win, h).f, 24, 0.5, 'starts 24px lower');
+  await T.scrollToY(win, docY(win, h) - 200);
+  await T.waitFor(() => h.classList.contains('is-visible'), 1500, 'revealed');
+  await T.scrollToY(win, 0); await T.wait(100);
+  T.assert(h.classList.contains('is-visible'), 'still revealed');
+});
+T.test('reveal: cards in one row are staggered 80 ms per column', async () => {
+  let { win, doc } = await T.openSite({ width: 1280 });
+  let grid = $$(doc, '.grid')[0];
+  await T.scrollToY(win, docY(win, grid) - 100);
+  await T.waitFor(() => [...grid.children].every(c => c.classList.contains('is-visible')), 1500, '4-up revealed');
+  T.eq([...grid.children].map(c => c.style.getPropertyValue('--delay')), ['0ms', '80ms', '160ms', '240ms'], '4 columns');
+  ({ win, doc } = await T.openSite({ width: 700 }));
+  grid = $$(doc, '.grid')[1];
+  await T.scrollToY(win, docY(win, grid) - 100);
+  await T.waitFor(() => grid.children[1].classList.contains('is-visible'), 1500, 'row 1');
+  await T.scrollToY(win, docY(win, grid.children[2]) - 100);
+  await T.waitFor(() => grid.children[2].classList.contains('is-visible'), 1500, 'row 2');
+  T.eq([...grid.children].map(c => c.style.getPropertyValue('--delay')), ['0ms', '80ms', '0ms'], '2 columns');
+});
+T.test('services fade in one after another, 120 ms apart', async () => {
+  const { win, doc } = await T.openSite();
+  const ul = $(doc, '.services');
+  await T.scrollToY(win, docY(win, ul) - 300);
+  await T.waitFor(() => ul.classList.contains('is-visible'), 1500, 'visible');
+  T.eq($$(doc, '.services__item').map(li => li.style.getPropertyValue('--delay')), ['0ms', '120ms', '240ms', '360ms', '480ms'], 'delays');
+});
+T.test('contact: underline draws from the left when the heading enters', async () => {
+  const { win, doc } = await T.openSite();
+  const u = $(doc, '.contact__underline');
+  T.near(mtx(win, u, '::after').a, 0, 0.01, 'not drawn yet');
+  T.eq(win.getComputedStyle(u, '::after').transformOrigin.split(' ')[0], '0px', 'from the left');
+  await T.scrollToY(win, doc.documentElement.scrollHeight);
+  await T.wait(1500);
+  T.near(mtx(win, u, '::after').a, 1, 0.01, 'drawn');
+});
+T.test('phone menu: opens, and closes on a link tap, a second tap and Esc', async () => {
+  const { win, doc } = await T.openSite({ width: 375 });
+  const nav = $(doc, '.nav'), btn = $(doc, '.nav__toggle');
+  btn.click();
+  T.assert(nav.classList.contains('is-open') && btn.getAttribute('aria-expanded') === 'true', 'open');
+  $(doc, '.nav__link[href="#about"]').click();
+  T.eq(btn.getAttribute('aria-expanded'), 'false', 'closed by link');
+  btn.click(); btn.click();
+  T.assert(!nav.classList.contains('is-open'), 'closed by a second tap');
+  btn.click(); key(win, doc, 'Escape');
+  T.assert(!nav.classList.contains('is-open'), 'closed by Esc');
+  T.eq(doc.activeElement, btn, 'focus back on the button');
+});
+T.test('resizing to desktop with the phone menu open resets it and realigns the underline', async () => {
+  const { win, doc, frame } = await T.openSite({ width: 375 });
+  $(doc, '.nav__toggle').click();
+  frame.style.width = '1280px';
+  await T.frames(win, 3); await T.wait(800);
+  T.assert(!$(doc, '.nav').classList.contains('is-open'), 'menu reset');
+  T.eq($(doc, '.nav__toggle').getAttribute('aria-expanded'), 'false', 'aria reset');
+  const link = $(doc, '.nav__link.is-active'), ind = $(doc, '.nav__indicator');
+  T.near(mtx(win, ind).e, link.offsetLeft, 1, 'underline x');
+  T.near(mtx(win, ind).a, link.offsetWidth / 100, 0.02, 'underline width');
+});

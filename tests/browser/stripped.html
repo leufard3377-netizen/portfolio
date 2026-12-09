@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Portfolio without scripts</title>
+</head>
+<body>
+  <!-- ?strip=scripts drops every script (the no-JS preview); ?strip=main drops only js/main.js.
+       Fragment links resolve against / and leave this preview, so scroll instead. -->
+  <script>
+    (async function () {
+      const strip = new URLSearchParams(location.search).get('strip');
+      const html = await (await fetch('/index.html')).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.querySelectorAll(strip === 'main' ? 'script[src="js/main.js"]' : 'script').forEach(s => s.remove());
+      const base = doc.createElement('base');
+      base.setAttribute('href', '/');
+      doc.head.insertBefore(base, doc.head.firstChild);
+      document.open();
+      document.write('<!DOCTYPE html>' + doc.documentElement.outerHTML);
+      document.close();
+    })();
+  </script>
+</body>
+</html>
