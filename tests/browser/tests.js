@@ -202,3 +202,136 @@ T.test('rotator: reduced motion shows "stop the scroll" only', async () => {
   T.eq(phrase(doc), 'stop the scroll', 'static');
   T.eq($$(doc, '.rotator__item').filter(el => win.getComputedStyle(el).opacity !== '0').length, 1, 'one phrase visible');
 });
+const card = (doc, title) => $$(doc, '.card__media').find(a => a.dataset.title === title);
+const lb = doc => $(doc, '#lightbox');
+const lbv = doc => $(doc, '.lightbox__video');
+const isOpen = doc => !lb(doc).hidden && lb(doc).classList.contains('is-open');
+const enter = (win, el) => el.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'mouse' }));
+const leave = (win, el) => el.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'mouse' }));
+
+T.test('lightbox: a card opens its video with sound and controls', async () => {
+  const { win, doc } = await T.openSite();
+  card(doc, 'Zunari').click();
+  T.assert(isOpen(doc), 'open');
+  T.assert(lbv(doc).getAttribute('src').endsWith('assets/video/zunari.mp4'), 'src');
+  T.eq([lbv(doc).muted, lbv(doc).controls, lbv(doc).loop], [false, true, false], 'sound, controls, stops at the end');
+  T.eq([lb(doc).style.getPropertyValue('--rw'), lb(doc).style.getPropertyValue('--rh')], ['720', '912'], 'uncropped 4:5 frame');
+  T.eq(doc.activeElement, $(doc, '.lightbox__close'), 'focus on close');
+  T.assert(doc.documentElement.classList.contains('is-locked'), 'scroll locked');
+  T.assert(['.lightbox__prev', '.lightbox__next', '.lightbox__count'].every(s => $(doc, s).hidden), 'no stepping for one video');
+  key(win, doc, 'ArrowRight');
+  T.assert(lbv(doc).getAttribute('src').endsWith('zunari.mp4'), 'arrow keys do nothing for one video');
+  T.eq($(doc, '#lightbox-title').textContent, 'Zunari video', 'dialog title');
+});
+T.test('lightbox: every card opens its own video with sound', async () => {
+  const { win, doc } = await T.openSite();
+  for (const a of $$(doc, '.card__media')) {
+    a.click();
+    T.assert(isOpen(doc) && lbv(doc).getAttribute('src') === a.getAttribute('href') && !lbv(doc).muted, a.dataset.title);
+    key(win, doc, 'Escape');
+    await T.waitFor(() => lb(doc).hidden, 1000, 'closed: ' + a.dataset.title);
+  }
+});
+T.test('lightbox: Esc closes, clears the video and returns focus to the card', async () => {
+  const { win, doc } = await T.openSite();
+  const a = card(doc, 'Zunari'); a.click(); key(win, doc, 'Escape');
+  await T.waitFor(() => lb(doc).hidden, 1000, 'hidden');
+  T.assert(!lbv(doc).hasAttribute('src'), 'src cleared');
+  T.eq(doc.activeElement, a, 'focus returned');
+  T.assert(!doc.documentElement.classList.contains('is-locked'), 'scroll unlocked');
+});
+T.test('lightbox: backdrop click closes', async () => {
+  const { doc } = await T.openSite();
+  card(doc, 'Brightday').click();
+  T.assert(isOpen(doc), 'open first');
+  $(doc, '.lightbox__backdrop').click();
+  await T.waitFor(() => lb(doc).hidden, 1000, 'hidden');
+});
+T.test('lightbox: Real Estate steps through three videos and wraps', async () => {
+  const { win, doc } = await T.openSite();
+  card(doc, 'Real Estate Reel').click();
+  const at = (n, msg) => T.assert(lbv(doc).getAttribute('src').endsWith(`real-estate-${n}.mp4`) && $(doc, '.lightbox__count').textContent === `${n} / 3`, msg);
+  at(1, 'first');
+  $(doc, '.lightbox__next').click(); at(2, 'next button');
+  key(win, doc, 'ArrowRight'); at(3, 'arrow right');
+  key(win, doc, 'ArrowRight'); at(1, 'wraps forward');
+  key(win, doc, 'ArrowLeft'); at(3, 'wraps back');
+  T.assert(!$(doc, '.lightbox__prev').hidden && !$(doc, '.lightbox__next').hidden, 'arrows shown');
+  T.eq($(doc, '#lightbox-title').textContent, 'Real Estate Reel video 3 of 3', 'title names the position');
+});
+T.test('lightbox: Tab and Shift+Tab stay inside the dialog', async () => {
+  const { win, doc } = await T.openSite();
+  card(doc, 'Real Estate Reel').click();
+  $(doc, '.lightbox__close').focus(); key(win, doc, 'Tab', { shiftKey: true });
+  T.eq(doc.activeElement, $(doc, '.lightbox__next'), 'shift+tab from first → last');
+  key(win, doc, 'Tab');
+  T.eq(doc.activeElement, $(doc, '.lightbox__close'), 'tab from last → first');
+});
+// Chrome's own player controls are Tab stops inside the video (seek bar, volume, fullscreen), so a
+// Tab from the video is left to the browser even when the video is the last stop in the dialog.
+T.test('lightbox: with one video, Tab on the player is left to its own controls', async () => {
+  const { win, doc } = await T.openSite();
+  card(doc, 'Zunari').click();
+  T.assert(isOpen(doc), 'open');
+  lbv(doc).focus();
+  T.eq(key(win, doc, 'Tab'), true, 'Tab not cancelled');
+  T.eq(doc.activeElement, lbv(doc), 'focus left to the player');
+});
+T.test('lightbox: the page behind the open dialog cannot take focus', async () => {
+  const { doc } = await T.openSite();
+  card(doc, 'Zunari').click();
+  T.assert(isOpen(doc), 'open');
+  $(doc, '.skip-link').focus();
+  T.eq(doc.activeElement, $(doc, '.lightbox__close'), 'still on Close');
+});
+T.test('lightbox: closing then quickly opening another card ends open on the new video', async () => {
+  const { win, doc } = await T.openSite();
+  card(doc, 'Zunari').click(); key(win, doc, 'Escape'); card(doc, 'Brightday').click();
+  await T.wait(700);
+  T.assert(isOpen(doc), 'open');
+  T.assert(lbv(doc).getAttribute('src').endsWith('brightday.mp4'), 'new video');
+});
+T.test('lightbox: refused autoplay leaves a usable player and no errors', async () => {
+  const { win, doc } = await T.openSite();
+  const errors = [];
+  win.addEventListener('error', e => errors.push(e.message));
+  win.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+  win.HTMLMediaElement.prototype.play = () => Promise.reject(new win.DOMException('blocked', 'NotAllowedError'));
+  card(doc, 'Zunari').click(); await T.wait(300);
+  T.assert(isOpen(doc) && lbv(doc).controls, 'player with controls');
+  T.eq(errors.length, 0, 'no uncaught errors: ' + errors.join('; '));
+});
+T.test('preview: loads only after the 120 ms hover intent, muted', async () => {
+  const { win, doc } = await T.openSite();
+  const a = card(doc, 'Zunari'), v = a.querySelector('.card__video');
+  enter(win, a); await T.wait(60); leave(win, a); await T.wait(200);
+  T.assert(!v.hasAttribute('src'), 'quick pass loads nothing');
+  enter(win, a); await T.wait(250);
+  T.assert((v.getAttribute('src') || '').endsWith('assets/video/zunari.mp4'), 'loads after intent');
+  T.eq(v.muted, true, 'muted');
+});
+T.test('preview: only one card previews at a time, it rewinds on leave, and opening stops it', async () => {
+  const { win, doc } = await T.openSite();
+  const a = card(doc, 'Zunari'), b = card(doc, 'Brightday');
+  enter(win, a); await T.waitFor(() => a.closest('.card').classList.contains('is-previewing'), 3000, 'a previewing');
+  leave(win, a); enter(win, b);
+  await T.waitFor(() => b.closest('.card').classList.contains('is-previewing'), 3000, 'b previewing');
+  T.assert(!a.closest('.card').classList.contains('is-previewing') && a.querySelector('.card__video').paused, 'a stopped');
+  await T.wait(500);
+  T.eq(a.querySelector('.card__video').currentTime, 0, 'a rewound');
+  b.click();
+  T.assert(b.querySelector('.card__video').paused && !b.closest('.card').classList.contains('is-previewing'), 'opening the lightbox stops the preview');
+});
+T.test('preview: none with reduced motion', async () => {
+  const { win, doc } = await T.openSite({ motion: 'off' });
+  const a = card(doc, 'Zunari'); enter(win, a); await T.wait(300);
+  T.assert(!a.querySelector('.card__video').hasAttribute('src'), 'no preview');
+});
+T.test('cards: Ctrl-click falls through to the MP4 link', async () => {
+  const { win, doc } = await T.openSite();
+  let preventedByUs = null;
+  doc.addEventListener('click', e => { preventedByUs = e.defaultPrevented; e.preventDefault(); }, { once: true });
+  card(doc, 'Zunari').dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+  T.eq(preventedByUs, false, 'default left alone');
+  T.assert(lb(doc).hidden, 'lightbox stays closed');
+});

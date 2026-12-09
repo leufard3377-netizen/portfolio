@@ -117,4 +117,136 @@
   } else {
     hero.classList.add('is-loaded');
   }
+
+  /* ---------- Video cards: hover previews ---------- */
+  const cardLinks = $$('.card__media');
+  const fineHover = window.matchMedia('(hover: hover) and (pointer: fine)');
+  let previewing = null; // the card link whose preview is playing or starting
+  let intent = 0;        // the pending 120 ms hover-intent timer
+
+  function startPreview(a) {
+    if (previewing && previewing !== a) stopPreview(previewing);
+    previewing = a;
+    const v = $('.card__video', a);
+    if (!v.hasAttribute('src')) v.src = a.dataset.videos.trim().split(/\s+/)[0];
+    v.muted = true;
+    v.play().then(() => {
+      if (previewing === a) a.closest('.card').classList.add('is-previewing');
+    }).catch(() => {});
+  }
+  function stopPreview(a) {
+    if (previewing === a) previewing = null;
+    const v = $('.card__video', a);
+    a.closest('.card').classList.remove('is-previewing');
+    v.pause();
+    setTimeout(() => { if (previewing !== a) v.currentTime = 0; }, 400);
+  }
+  function stopPreviews() {
+    clearTimeout(intent);
+    if (previewing) stopPreview(previewing);
+  }
+
+  if (MOTION) {
+    cardLinks.forEach(a => {
+      a.addEventListener('pointerenter', e => {
+        if (e.pointerType !== 'mouse' || !fineHover.matches) return;
+        clearTimeout(intent);
+        intent = setTimeout(() => startPreview(a), 120);
+      });
+      a.addEventListener('pointerleave', () => {
+        clearTimeout(intent);
+        stopPreview(a);
+      });
+    });
+  }
+
+  /* ---------- Lightbox ---------- */
+  const lightbox = $('#lightbox');
+  const player = $('.lightbox__video', lightbox);
+  const closeBtn = $('.lightbox__close', lightbox);
+  const prevBtn = $('.lightbox__prev', lightbox);
+  const nextBtn = $('.lightbox__next', lightbox);
+  const count = $('.lightbox__count', lightbox);
+  const dialogTitle = $('#lightbox-title');
+  // Everything but the lightbox goes inert while it is open: no focus, clicks or screen-reader
+  // browsing behind the dialog.
+  const background = Array.from(document.body.children).filter(el => el !== lightbox);
+  let videos = [];
+  let index = 0;
+  let opener = null;
+  let closeTimer = 0;
+  const isOpen = () => lightbox.classList.contains('is-open');
+
+  function load(i) {
+    const n = videos.length;
+    index = (i + n) % n;
+    player.src = videos[index];
+    player.muted = false;
+    player.play().catch(() => {}); // refused autoplay leaves the paused player and its controls
+    dialogTitle.textContent = opener.dataset.title + ' video' + (n > 1 ? ' ' + (index + 1) + ' of ' + n : '');
+    count.textContent = (index + 1) + ' / ' + n;
+    [prevBtn, nextBtn, count].forEach(el => { el.hidden = n === 1; });
+  }
+
+  function open(a) {
+    stopPreviews();
+    opener = a;
+    videos = a.dataset.videos.trim().split(/\s+/);
+    lightbox.style.setProperty('--rw', a.dataset.w);
+    lightbox.style.setProperty('--rh', a.dataset.h);
+    root.style.setProperty('--scrollbar', window.innerWidth - root.clientWidth + 'px');
+    root.classList.add('is-locked');
+    clearTimeout(closeTimer);
+    lightbox.hidden = false;
+    void lightbox.offsetWidth; // reflow, so the opening transition starts from the closed state
+    lightbox.classList.add('is-open');
+    background.forEach(el => { el.inert = true; });
+    load(0);
+    closeBtn.focus();
+  }
+
+  function close() {
+    if (!isOpen()) return;
+    lightbox.classList.remove('is-open');
+    background.forEach(el => { el.inert = false; });
+    player.pause(); // the sound stops the moment it is dismissed; the frame fades out still
+    closeTimer = setTimeout(() => {
+      lightbox.hidden = true;
+      player.removeAttribute('src');
+      player.load();
+      root.classList.remove('is-locked');
+      root.style.removeProperty('--scrollbar');
+      opener.focus();
+    }, MOTION ? 400 : 0);
+  }
+
+  // Tab wraps between the dialog's first and last stops. A Tab from the video itself is left to
+  // the browser: its own controls (seek bar, volume, fullscreen) are Tab stops inside it, and
+  // with the page inert, focus that leaves after them can only come back into the dialog.
+  function trap(e) {
+    const stops = [closeBtn, player, prevBtn, nextBtn].filter(el => !el.hidden);
+    const at = stops.indexOf(document.activeElement);
+    const wrap = e.shiftKey ? at <= 0 : at === -1 || (at === stops.length - 1 && stops[at] !== player);
+    if (wrap) {
+      e.preventDefault();
+      stops[e.shiftKey ? stops.length - 1 : 0].focus();
+    }
+  }
+
+  cardLinks.forEach(a => a.addEventListener('click', e => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // new tab, download…
+    e.preventDefault();
+    open(a);
+  }));
+  closeBtn.addEventListener('click', close);
+  $$('[data-close]', lightbox).forEach(el => el.addEventListener('click', close));
+  prevBtn.addEventListener('click', () => load(index - 1));
+  nextBtn.addEventListener('click', () => load(index + 1));
+  document.addEventListener('keydown', e => {
+    if (!isOpen()) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'Tab') trap(e);
+    else if (e.key === 'ArrowRight' && videos.length > 1) load(index + 1);
+    else if (e.key === 'ArrowLeft' && videos.length > 1) load(index - 1);
+  });
 })();
