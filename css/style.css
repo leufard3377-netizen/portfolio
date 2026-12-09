@@ -23,6 +23,11 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* Outside .anim nothing transitions. Naming no property (instead of the default "all", which
+   still matches) also cancels a transition already running when .anim is dropped mid-intro,
+   so the final state shows at once. Every .anim rule below sets its own transition. */
+*, *::before, *::after { transition-property: none; }
+
 html {
   scroll-padding-top: 64px;
   -webkit-text-size-adjust: 100%;

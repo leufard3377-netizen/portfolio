@@ -83,4 +83,38 @@
     }, { threshold: 0.15, rootMargin: '0px 0px -10% 0px' });
     $$('.reveal, .services').forEach(el => io.observe(el));
   }
+
+  /* ---------- Hero intro and rotating phrase ---------- */
+  const hero = $('.hero');
+  const phrases = $$('.rotator__item');
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  let phrase = 0;
+  let swapTimer = 0;
+
+  function swap() {
+    const old = phrases[phrase];
+    phrase = (phrase + 1) % phrases.length;
+    old.classList.remove('is-active');
+    old.classList.add('is-leaving');
+    phrases[phrase].classList.add('is-active');
+    setTimeout(() => old.classList.remove('is-leaving'), 500);
+    swapTimer = setTimeout(swap, 2500);
+  }
+
+  if (MOTION) {
+    // Start once Inter is ready (at most 800 ms), one frame later, so the font swap happens while
+    // the text is still hidden. The intro takes 1300 ms; the first phrase then holds 2500 ms.
+    Promise.race([document.fonts.ready, wait(800)])
+      .then(() => new Promise(requestAnimationFrame))
+      .then(() => {
+        hero.classList.add('is-loaded');
+        swapTimer = setTimeout(swap, 3800);
+      });
+    document.addEventListener('visibilitychange', () => {
+      clearTimeout(swapTimer);
+      if (document.visibilityState === 'visible') swapTimer = setTimeout(swap, 2500);
+    });
+  } else {
+    hero.classList.add('is-loaded');
+  }
 })();

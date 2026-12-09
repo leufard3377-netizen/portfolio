@@ -142,3 +142,63 @@ T.test('resizing to desktop with the phone menu open resets it and realigns the 
   T.near(mtx(win, ind).e, link.offsetLeft, 1, 'underline x');
   T.near(mtx(win, ind).a, link.offsetWidth / 100, 0.02, 'underline width');
 });
+const phrase = doc => $(doc, '.rotator__item.is-active .accent').textContent;
+const loaded = doc => T.waitFor(() => $(doc, '.hero').classList.contains('is-loaded'), 1500, 'is-loaded');
+T.test('hero: starting states while main.js is held back', async () => {
+  const { win, doc } = await T.openSite({ strip: 'main' });
+  const label = $(doc, '.hero__label'), photo = $(doc, '.hero__photo'), word = $(doc, '.hero__word-inner');
+  T.eq([op(win, label), op(win, photo)], ['0', '0'], 'hidden');
+  T.near(mtx(win, label).f, 16, 0.5, 'label 16px lower');
+  T.near(mtx(win, photo).a, 1.04, 0.001, 'photo at 1.04');
+  T.assert(mtx(win, word).f >= word.offsetHeight - 1, 'word below its mask');
+});
+T.test('hero: intro plays to its final state after load', async () => {
+  const { win, doc } = await T.openSite(); await loaded(doc); await T.wait(1500);
+  for (const s of ['.hero__label', '.hero__tagline', '.hero__actions', '.hero__photo']) T.eq(op(win, $(doc, s)), '1', s);
+  T.near(mtx(win, $(doc, '.hero__label')).f, 0, 0.01, 'label in place');
+  T.near(mtx(win, $(doc, '.hero__photo')).a, 1, 0.001, 'photo at 1');
+  for (const w of $$(doc, '.hero__word-inner')) T.near(mtx(win, w).f, 0, 0.01, 'word in place');
+});
+T.test('hero: words 100 ms apart; label, tagline, buttons at 500/580/660 ms; photo at 100 ms', async () => {
+  const { win, doc } = await T.openSite(); await loaded(doc);
+  const d = el => win.getComputedStyle(el).transitionDelay.split(',')[0].trim();
+  T.eq($$(doc, '.hero__word-inner').map(d), ['0s', '0.1s'], 'words');
+  T.eq(['.hero__label', '.hero__tagline', '.hero__actions', '.hero__photo'].map(s => d($(doc, s))), ['0.5s', '0.58s', '0.66s', '0.1s'], 'sequence');
+});
+T.test('rotator: stop the scroll → tell a story → sell → connect → wraps, every 2.5 s', async () => {
+  const { win, doc } = await T.openSite();
+  T.eq(phrase(doc), 'stop the scroll', 'first');
+  T.eq(win.getComputedStyle($(doc, '.rotator__item.is-active .accent')).color, 'rgb(37, 99, 235)', 'phrase in accent');
+  T.eq(win.getComputedStyle($(doc, '.rotator__item.is-active')).color, 'rgb(17, 17, 17)', 'full stop stays #111');
+  await T.waitFor(() => phrase(doc) === 'tell a story', 6000, 'second');
+  const t0 = performance.now();
+  await T.waitFor(() => phrase(doc) === 'sell', 4000, 'third');
+  T.near(performance.now() - t0, 2500, 300, 'interval');
+  await T.waitFor(() => phrase(doc) === 'connect', 4000, 'fourth');
+  await T.waitFor(() => phrase(doc) === 'stop the scroll', 4000, 'wraps');
+});
+T.test('rotator: the box keeps its width, and the old phrase leaves', async () => {
+  const { doc } = await T.openSite();
+  const box = $(doc, '.rotator'), w0 = box.getBoundingClientRect().width;
+  await T.waitFor(() => phrase(doc) === 'tell a story', 6000, 'swapped');
+  T.assert($$(doc, '.rotator__item')[0].classList.contains('is-leaving'), 'old phrase leaving');
+  await T.wait(600);
+  T.eq($$(doc, '.rotator__item.is-leaving').length, 0, 'leaving cleared after 500 ms');
+  T.near(box.getBoundingClientRect().width, w0, 0.5, 'width');
+});
+T.test('rotator: pauses while the tab is hidden', async () => {
+  const { win, doc } = await T.openSite();
+  await T.waitFor(() => phrase(doc) === 'tell a story', 6000, 'running');
+  const vis = v => { Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => v }); doc.dispatchEvent(new win.Event('visibilitychange')); };
+  vis('hidden'); await T.wait(3200);
+  T.eq(phrase(doc), 'tell a story', 'paused');
+  vis('visible');
+  await T.waitFor(() => phrase(doc) === 'sell', 3500, 'resumed');
+});
+T.test('rotator: reduced motion shows "stop the scroll" only', async () => {
+  const { win, doc } = await T.openSite({ motion: 'off' });
+  T.assert($(doc, '.hero').classList.contains('is-loaded'), 'loaded at once');
+  await T.wait(3500);
+  T.eq(phrase(doc), 'stop the scroll', 'static');
+  T.eq($$(doc, '.rotator__item').filter(el => win.getComputedStyle(el).opacity !== '0').length, 1, 'one phrase visible');
+});
