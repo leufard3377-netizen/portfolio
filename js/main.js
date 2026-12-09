@@ -5,7 +5,6 @@
   const root = document.documentElement;
   root.classList.add('js');
   const MOTION = root.classList.contains('anim');
-  window.__lv = true;
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -110,9 +109,11 @@
         hero.classList.add('is-loaded');
         swapTimer = setTimeout(swap, 3800);
       });
+    // A page opened in a background tab turns visible before its intro (animation frames wait
+    // while hidden); the intro then starts the rotation, so only a loaded hero resumes here.
     document.addEventListener('visibilitychange', () => {
       clearTimeout(swapTimer);
-      if (document.visibilityState === 'visible') swapTimer = setTimeout(swap, 2500);
+      if (document.visibilityState === 'visible' && hero.classList.contains('is-loaded')) swapTimer = setTimeout(swap, 2500);
     });
   } else {
     hero.classList.add('is-loaded');
@@ -175,6 +176,7 @@
   let index = 0;
   let opener = null;
   let closeTimer = 0;
+  let watcher = null; // the open lightbox's CloseWatcher, where the browser has one
   const isOpen = () => lightbox.classList.contains('is-open');
 
   function load(i) {
@@ -201,12 +203,16 @@
     void lightbox.offsetWidth; // reflow, so the opening transition starts from the closed state
     lightbox.classList.add('is-open');
     background.forEach(el => { el.inert = true; });
+    // A close request (Android Back, or Esc while focus is inside the player's own controls,
+    // where no key reaches the page) closes the video instead of leaving the site.
+    if ('CloseWatcher' in window) { watcher = new CloseWatcher(); watcher.onclose = close; }
     load(0);
     closeBtn.focus();
   }
 
   function close() {
     if (!isOpen()) return;
+    if (watcher) { watcher.destroy(); watcher = null; } // the next Back leaves the page as usual
     lightbox.classList.remove('is-open');
     background.forEach(el => { el.inert = false; });
     player.pause(); // the sound stops the moment it is dismissed; the frame fades out still
@@ -249,4 +255,8 @@
     else if (e.key === 'ArrowRight' && videos.length > 1) load(index + 1);
     else if (e.key === 'ArrowLeft' && videos.length > 1) load(index - 1);
   });
+
+  // Last: if anything above throws, __lv stays unset and the head script's 3 s failsafe still
+  // shows the page.
+  window.__lv = true;
 })();

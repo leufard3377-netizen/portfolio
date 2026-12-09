@@ -34,6 +34,21 @@ T.test('failsafe: dropping anim reveals everything, and main.js never re-adds it
   const src = await (await fetch('/js/main.js')).text();
   T.assert(!/classList\.(add|toggle)\([^)]*['"]anim['"]/.test(src), 'main.js never adds anim');
 });
+// main.js that starts and then throws (here like Safari 13, which has no
+// MediaQueryList.addEventListener) must leave the failsafe armed, so the page still shows.
+T.test('failsafe: main.js that throws during setup still lets the page show', async () => {
+  const { win, doc } = await T.openSite({ strip: 'main' });
+  Object.defineProperty(win.MediaQueryList.prototype, 'addEventListener', { configurable: true, value: undefined });
+  const errors = [];
+  win.addEventListener('error', e => { errors.push(e.message); e.preventDefault(); });
+  T.assert(doc.documentElement.classList.contains('anim'), 'failsafe not fired yet');
+  const s = doc.createElement('script'); s.src = '/js/main.js'; doc.body.appendChild(s);
+  await T.waitFor(() => errors.length > 0, 2000, 'main.js threw');
+  await T.wait(3300);
+  T.assert(!doc.documentElement.classList.contains('anim'), 'anim removed by the failsafe');
+  for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
+  for (const el of $$(doc, '.hero__word-inner')) T.eq(win.getComputedStyle(el).transform, 'none', 'name shown');
+});
 T.test('no-JS: complete page, MP4 links, nav links in a row on phones', async () => {
   const { win, doc } = await T.openSite({ strip: 'scripts', width: 375 });
   const root = doc.documentElement;
@@ -212,6 +227,27 @@ T.test('rotator: pauses while the tab is hidden', async () => {
   vis('visible');
   await T.waitFor(() => phrase(doc) === 'sell', 3500, 'resumed');
 });
+// A page opened in a background tab turns visible before its intro (animation frames are paused
+// while hidden), so the visibility handler must not start a second rotation of its own.
+T.test('rotator: a page loaded hidden rotates once every 2.5 s after the intro', async () => {
+  const { win, doc } = await T.openSite({ strip: 'main' });
+  let state = 'hidden';
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => state });
+  const s = doc.createElement('script'); s.src = '/js/main.js';
+  s.onload = () => { state = 'visible'; doc.dispatchEvent(new win.Event('visibilitychange')); };
+  doc.body.appendChild(s);
+  await loaded(doc);
+  const t0 = performance.now(), swaps = [];
+  let last = phrase(doc);
+  await T.waitFor(() => {
+    const p = phrase(doc);
+    if (p !== last) { swaps.push(performance.now() - t0); last = p; }
+    return performance.now() - t0 > 6600;
+  }, 7000, 'watching');
+  T.eq(swaps.length, 2, 'swaps in 6.6 s (at ' + swaps.map(Math.round).join(', ') + ' ms)');
+  T.near(swaps[0], 3800, 300, 'first swap after the intro');
+  T.near(swaps[1] - swaps[0], 2500, 300, 'then every 2.5 s');
+});
 T.test('rotator: reduced motion shows "stop the scroll" only', async () => {
   const { win, doc } = await T.openSite({ motion: 'off' });
   T.assert($(doc, '.hero').classList.contains('is-loaded'), 'loaded at once');
@@ -256,6 +292,28 @@ T.test('lightbox: Esc closes, clears the video and returns focus to the card', a
   T.assert(!lbv(doc).hasAttribute('src'), 'src cleared');
   T.eq(doc.activeElement, a, 'focus returned');
   T.assert(!doc.documentElement.classList.contains('is-locked'), 'scroll unlocked');
+});
+// A close request (Android Back, or Esc while focus is inside the player's own controls, where no
+// key event reaches the page) closes the video instead of leaving the site. Closing it any other
+// way gives the request back, so the next Back leaves the page as usual.
+T.test('lightbox: a close request (phone Back) closes it; closing otherwise releases Back', async () => {
+  const { win, doc } = await T.openSite();
+  T.assert('CloseWatcher' in win, 'this browser has CloseWatcher');
+  const made = [];
+  win.CloseWatcher = class extends win.CloseWatcher {
+    constructor(...args) { super(...args); this.destroyed = false; made.push(this); }
+    destroy() { this.destroyed = true; super.destroy(); }
+  };
+  const a = card(doc, 'Zunari');
+  a.click();
+  T.eq(made.length, 1, 'a close watcher while open');
+  made[0].requestClose();
+  await T.waitFor(() => lb(doc).hidden, 1000, 'closed by the request');
+  T.eq(doc.activeElement, a, 'focus back on the card');
+  card(doc, 'Brightday').click();
+  T.eq(made.length, 2, 'a new watcher for the next video');
+  $(doc, '.lightbox__close').click();
+  T.assert(made[1].destroyed, 'closing with the button gives Back back');
 });
 T.test('lightbox: backdrop click closes', async () => {
   const { doc } = await T.openSite();
