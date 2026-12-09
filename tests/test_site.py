@@ -1,0 +1,186 @@
+import re, sys, unittest
+from pathlib import Path
+from urllib.parse import urlparse
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from htmlkit import parse_html, find_all
+from test_media import EXPECTED_SIZES
+
+ROOT = Path(__file__).resolve().parents[1]
+GROUPS = [
+    ("UGC Ads", [
+        ("Zunari", "AI-generated UGC ad for a fresh orange juice brand.", ["zunari"]),
+        ("Brightday", "Morning-routine UGC ad.", ["brightday"]),
+        ("Hair Peps", "Creator-style UGC ad for a hair care product.", ["hair-peps"]),
+        ("Aurelle", "UGC ad for the Aurelle product diffuser.", ["aurelle"])]),
+    ("Social Reels", [
+        ("Real Estate Reel", "Property showcase reels.", ["real-estate-1", "real-estate-2", "real-estate-3"]),
+        ("Salmon Recipe", "One-pan, 35-minute cooking reel.", ["salmon-recipe"]),
+        ("WashWeb", "Car detailing reel with bold captions.", ["washweb"])]),
+    ("Captioned Shorts", [
+        ("Motivational Reel", "Psychology-driven edit with dynamic captions.", ["motivational-reel"]),
+        ("Podcast Clips", "Podcast highlights cut for vertical scrolling.", ["podcast-clips"])]),
+    ("Animation & Trailers", [
+        ("Eureka App", "3D animated video sales letter for a rewards app.", ["eureka-app"]),
+        ("Anime Trailer", "Cinematic AI trailer using camera control and Omni reference.", ["anime-trailer"])]),
+]
+COPY = [
+    "Leufard Vallega", "AI Video Editor", "Short-form videos that stop the scroll.", "tell a story", "sell", "connect",
+    "View Work", "Contact", "Your Vision, Creatively Brought to Life",
+    "I'm Ford, an AI video editor. I turn ideas into short-form videos — UGC ads, reels, VSLs and trailers — built to grab attention and keep it.",
+    "Services", "Selected Work", "A few recent projects.", "Let's work together.", "leufard3377@gmail.com",
+    "OnlineJobs.ph profile", "Email Me", "© 2026 Leufard Vallega",
+]
+SERVICES = ["AI UGC Ads", "Social Reels", "Captioned Shorts", "3D Animation VSLs", "AI Trailers"]
+DESCRIPTION = ("Leufard Vallega (Ford) is an AI video editor making short-form videos that stop the scroll: "
+               "AI UGC ads, social reels, captioned shorts, 3D animation VSLs and AI trailers.")
+
+def meta_map(doc):
+    return {m.attrs.get("name") or m.attrs.get("property"): m.attrs.get("content") for m in find_all(doc, "meta")}
+
+class SiteTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = parse_html(ROOT / "index.html")
+        cls.text = find_all(cls.doc, "body")[0].text()
+
+    def test_exact_copy_is_on_the_page(self):
+        for s in COPY:
+            self.assertIn(s, self.text)
+        self.assertEqual([li.text() for li in find_all(self.doc, "li", cls="services__item")], SERVICES)
+
+    def test_landmarks_and_nav(self):
+        skip = find_all(self.doc, "a", cls="skip-link")[0]
+        self.assertEqual((skip.attrs["href"], skip.text()), ("#main", "Skip to content"))
+        self.assertEqual([len(find_all(self.doc, t)) for t in ("header", "main", "footer")], [1, 1, 1])
+        self.assertEqual(find_all(self.doc, "main")[0].attrs.get("id"), "main")
+        self.assertEqual([s.attrs["id"] for s in find_all(self.doc, "section")], ["home", "about", "work", "contact"])
+        navs = find_all(self.doc, "nav")
+        self.assertEqual([(n.attrs.get("id"), n.attrs.get("aria-label")) for n in navs], [("nav-menu", "Main")])
+        self.assertEqual([(a.attrs["href"], a.text()) for a in find_all(navs[0], "a", cls="nav__link")],
+                         [("#home", "Home"), ("#about", "About"), ("#work", "Work"), ("#contact", "Contact")])
+        brand = find_all(self.doc, "a", cls="nav__brand")[0]
+        self.assertEqual((brand.attrs["href"], brand.text()), ("#home", "Leufard Vallega"))
+        toggle = find_all(self.doc, "button", cls="nav__toggle")[0]
+        self.assertEqual((toggle.attrs["aria-controls"], toggle.attrs["aria-expanded"]), ("nav-menu", "false"))
+
+    def test_heading_outline(self):
+        self.assertEqual([h.text() for h in find_all(self.doc, "h1")], ["Leufard Vallega"])
+        self.assertEqual([h.text() for h in find_all(self.doc, "h2")],
+                         ["Your Vision, Creatively Brought to Life", "Selected Work", "Let's work together."])
+        self.assertEqual([h.text() for h in find_all(self.doc, "h3")], ["Services"] + [g for g, _ in GROUPS])
+        self.assertEqual([h.text() for h in find_all(self.doc, "h4")], [t for _, cs in GROUPS for t, _, _ in cs])
+
+    def test_reveal_targets(self):
+        targets = (find_all(self.doc, "h2") + find_all(self.doc, "h3") + find_all(self.doc, "li", cls="card")
+                   + find_all(self.doc, "p", cls="section__subtitle") + find_all(self.doc, "p", cls="about__body")
+                   + find_all(self.doc, "p", cls="contact__line") + find_all(self.doc, "p", cls="contact__cta"))
+        self.assertEqual(len(targets), 3 + 5 + 11 + 1 + 1 + 2 + 1)
+        for n in targets:
+            self.assertIn("reveal", n.attrs.get("class", "").split(), f"{n.tag}: {n.text()[:30]}")
+
+    def test_work_groups_and_cards(self):
+        groups = find_all(self.doc, "div", cls="work__group")
+        self.assertEqual(len(groups), 4)
+        for group, (label, cards) in zip(groups, GROUPS):
+            self.assertEqual(find_all(group, "h3")[0].text(), label)
+            items = find_all(group, "li", cls="card")
+            self.assertEqual(len(items), len(cards), label)
+            for li, (title, desc, slugs) in zip(items, cards):
+                a = find_all(li, "a", cls="card__media")[0]
+                videos = [f"assets/video/{s}.mp4" for s in slugs]
+                w, h = EXPECTED_SIZES[slugs[0]]
+                self.assertEqual(a.attrs["href"], videos[0])
+                self.assertEqual(a.attrs["data-videos"].split(), videos)
+                self.assertEqual(a.attrs["data-title"], title)
+                self.assertEqual((a.attrs["data-w"], a.attrs["data-h"]), (str(w), str(h)))
+                self.assertEqual(a.attrs["aria-label"],
+                                 f"Play {title} videos ({len(slugs)})" if len(slugs) > 1 else f"Play {title} video")
+                img = find_all(a, "img", cls="card__poster")[0]
+                self.assertEqual((img.attrs["src"], img.attrs["alt"]),
+                                 (f"assets/img/posters/{slugs[0]}.jpg", f"Still from the {title} video"))
+                self.assertEqual((img.attrs["width"], img.attrs["height"], img.attrs.get("loading")), (str(w), str(h), "lazy"))
+                v = find_all(a, "video", cls="card__video")[0]
+                self.assertEqual(v.attrs.get("preload"), "none")
+                self.assertNotIn("src", v.attrs)
+                for flag in ("muted", "loop", "playsinline"):
+                    self.assertIn(flag, v.attrs)
+                self.assertIn("Play", find_all(a, cls="card__pill")[0].text())
+                self.assertEqual([t.text() for t in find_all(a, cls="card__tag")], ["3 videos"] if len(slugs) > 1 else [])
+                self.assertEqual(find_all(li, "h4", cls="card__title")[0].text(), title)
+                self.assertEqual(find_all(li, "p", cls="card__desc")[0].text(), desc)
+
+    def test_rotating_tagline(self):
+        items = find_all(self.doc, "span", cls="rotator__item")
+        self.assertEqual([find_all(i, cls="accent")[0].text() for i in items], ["stop the scroll", "tell a story", "sell", "connect"])
+        self.assertTrue(all(i.text().endswith(".") for i in items))
+        self.assertEqual(["is-active" in i.attrs.get("class", "").split() for i in items], [True, False, False, False])
+        self.assertEqual(find_all(self.doc, "span", cls="hero__line")[0].attrs.get("aria-hidden"), "true")
+        tagline = find_all(self.doc, "p", cls="hero__tagline")[0]
+        self.assertEqual(find_all(tagline, cls="sr-only")[0].text(), "Short-form videos that stop the scroll.")
+
+    def test_images_have_alt_and_size(self):
+        for img in find_all(self.doc, "img"):
+            self.assertTrue(img.attrs.get("alt"), img.attrs.get("src"))
+            self.assertTrue(img.attrs.get("width") and img.attrs.get("height"), img.attrs.get("src"))
+
+    def test_local_references_exist(self):
+        for n in find_all(self.doc):
+            refs = [n.attrs.get("src"), n.attrs.get("href")] + n.attrs.get("data-videos", "").split()
+            for r in refs:
+                if r and not re.match(r"^(https?:|mailto:|#)", r):
+                    self.assertTrue((ROOT / r).is_file(), r)
+
+    def test_external_hosts_are_known(self):
+        allowed = {"fonts.googleapis.com", "fonts.gstatic.com", "www.onlinejobs.ph", "leufard3377-netizen.github.io"}
+        for n in find_all(self.doc):
+            for r in (n.attrs.get("src"), n.attrs.get("href")):
+                if r and r.startswith("http"):
+                    self.assertIn(urlparse(r).hostname, allowed, r)
+
+    def test_scripts(self):
+        scripts = find_all(self.doc, "script")
+        self.assertEqual(len(scripts), 2)
+        inline, ext = scripts
+        head = inline.parent
+        self.assertEqual(head.tag, "head")
+        self.assertNotIn("src", inline.attrs)
+        for needle in ("motion=off", "motion=on", "prefers-reduced-motion: reduce", "__lv", "3000", "'anim'", "'js'"):
+            self.assertIn(needle, inline.text())
+        kids = head.elements()
+        sheets = [kids.index(k) for k in kids if k.tag == "link" and k.attrs.get("rel") == "stylesheet"]
+        self.assertLess(kids.index(inline), min(sheets), "the inline script runs before any stylesheet")
+        self.assertEqual(ext.attrs.get("src"), "js/main.js")
+        self.assertIn("defer", ext.attrs)
+
+    def test_contact(self):
+        anchors = find_all(self.doc, "a")
+        mail = [a.text() for a in anchors if a.attrs.get("href") == "mailto:leufard3377@gmail.com"]
+        self.assertEqual(sorted(mail), ["Email Me", "leufard3377@gmail.com"])
+        oj = [a for a in anchors if a.attrs.get("href") == "https://www.onlinejobs.ph/jobseekers/info/2432440"][0]
+        self.assertEqual(oj.attrs.get("target"), "_blank")
+        self.assertIn("noopener", oj.attrs.get("rel", ""))
+        self.assertTrue(oj.text().startswith("OnlineJobs.ph profile"))
+
+    def test_lightbox_markup(self):
+        lb = find_all(self.doc, id="lightbox")[0]
+        self.assertIn("hidden", lb.attrs)
+        dialog = find_all(lb, cls="lightbox__dialog")[0]
+        self.assertEqual((dialog.attrs.get("role"), dialog.attrs.get("aria-modal"), dialog.attrs.get("aria-labelledby")),
+                         ("dialog", "true", "lightbox-title"))
+        self.assertEqual([e.attrs.get("id") or e.attrs["class"].split()[0] for e in dialog.elements()],
+                         ["lightbox-title", "lightbox__close", "lightbox__video", "lightbox__prev", "lightbox__next", "lightbox__count"])
+        video = find_all(lb, "video")[0]
+        self.assertIn("controls", video.attrs)
+        self.assertIn("playsinline", video.attrs)
+        for cls in ("lightbox__prev", "lightbox__next", "lightbox__count"):
+            self.assertIn("hidden", find_all(lb, cls=cls)[0].attrs)
+
+    def test_head_basics(self):
+        self.assertEqual(find_all(self.doc, "html")[0].attrs.get("lang"), "en")
+        self.assertEqual(find_all(self.doc, "title")[0].text(), "Leufard Vallega — AI Video Editor")
+        meta = meta_map(self.doc)
+        self.assertEqual(meta["description"], DESCRIPTION)
+        self.assertEqual(meta["viewport"], "width=device-width, initial-scale=1")
+        hrefs = [l.attrs.get("href") for l in find_all(self.doc, "link")]
+        self.assertIn("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap", hrefs)
+        self.assertIn("css/style.css", hrefs)

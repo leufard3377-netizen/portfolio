@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leufard Vallega — AI Video Editor</title>
+  <meta name="description" content="Leufard Vallega (Ford) is an AI video editor making short-form videos that stop the scroll: AI UGC ads, social reels, captioned shorts, 3D animation VSLs and AI trailers.">
+  <meta name="theme-color" content="#ffffff">
+  <script>
+    (function (w, d) {
+      var r = d.documentElement, q = w.location.search;
+      var reduce = /[?&]motion=off(&|$)/.test(q) ||
+        (!/[?&]motion=on(&|$)/.test(q) && !!w.matchMedia && w.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      r.classList.add('js');
+      if (!reduce) r.classList.add('anim');
+      w.setTimeout(function () {
+        if (!w.__lv) { r.classList.remove('js'); r.classList.remove('anim'); }
+      }, 3000);
+    })(window, document);
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/main.js" defer></script>
+</head>
+<body>
+  <div class="progress" aria-hidden="true"><div class="progress__bar"></div></div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="nav__inner container">
+      <a class="nav__brand" href="#home">Leufard Vallega</a>
+      <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Menu">
+        <span class="nav__toggle-bar"></span>
+        <span class="nav__toggle-bar"></span>
+      </button>
+      <nav class="nav__menu" id="nav-menu" aria-label="Main">
+        <ul class="nav__links">
+          <li><a class="nav__link" href="#home">Home</a></li>
+          <li><a class="nav__link" href="#about">About</a></li>
+          <li><a class="nav__link" href="#work">Work</a></li>
+          <li><a class="nav__link" href="#contact">Contact</a></li>
+        </ul>
+        <span class="nav__indicator" aria-hidden="true"></span>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="home">
+      <div class="hero__inner container">
+        <div class="hero__text">
+          <h1 class="hero__name"><span class="hero__word"><span class="hero__word-inner">Leufard</span></span> <span class="hero__word"><span class="hero__word-inner">Vallega</span></span></h1>
+          <p class="label hero__label">AI Video Editor</p>
+          <p class="hero__tagline">
+            <span class="sr-only">Short-form videos that stop the scroll.</span>
+            <span class="hero__line" aria-hidden="true">Short-form videos that <span class="rotator"><span class="rotator__item is-active"><span class="accent">stop the scroll</span>.</span><span class="rotator__item"><span class="accent">tell a story</span>.</span><span class="rotator__item"><span class="accent">sell</span>.</span><span class="rotator__item"><span class="accent">connect</span>.</span></span></span>
+          </p>
+          <div class="hero__actions">
+            <a class="btn btn--primary btn--arrow" href="#work"><span class="btn__label">View Work</span><span class="btn__arrow" aria-hidden="true">→</span></a>
+            <a class="btn btn--outline" href="#contact"><span class="btn__fill" aria-hidden="true"></span><span class="btn__label">Contact</span><span class="btn__label btn__label--invert" aria-hidden="true">Contact</span></a>
+          </div>
+        </div>
+        <div class="hero__media">
+          <img class="hero__photo" src="assets/img/photo.jpg" alt="Portrait of Leufard Vallega" width="448" height="575" fetchpriority="high">
+        </div>
+      </div>
+    </section>
+
+    <section class="section about" id="about">
+      <div class="container">
+        <h2 class="section__title reveal">Your Vision, Creatively Brought to Life</h2>
+        <p class="about__body reveal">I'm Ford, an AI video editor. I turn ideas into short-form videos — UGC ads, reels, VSLs and trailers — built to grab attention and keep it.</p>
+        <h3 class="label reveal">Services</h3>
+        <ul class="services">
+          <li class="services__item">AI UGC Ads</li>
+          <li class="services__item">Social Reels</li>
+          <li class="services__item">Captioned Shorts</li>
+          <li class="services__item">3D Animation VSLs</li>
+          <li class="services__item">AI Trailers</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section work" id="work">
+      <div class="container">
+        <h2 class="section__title reveal">Selected Work</h2>
+        <p class="section__subtitle reveal">A few recent projects.</p>
+
+        <div class="work__group">
+          <h3 class="label reveal">UGC Ads</h3>
+          <ul class="grid">
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/zunari.mp4" data-title="Zunari" data-videos="assets/video/zunari.mp4"
+                 data-w="720" data-h="912" aria-label="Play Zunari video">
+                <img class="card__poster" src="assets/img/posters/zunari.jpg" alt="Still from the Zunari video"
+                     width="720" height="912" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">Zunari</h4>
+              <p class="card__desc">AI-generated UGC ad for a fresh orange juice brand.</p>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/brightday.mp4" data-title="Brightday" data-videos="assets/video/brightday.mp4"
+                 data-w="480" data-h="854" aria-label="Play Brightday video">
+                <img class="card__poster" src="assets/img/posters/brightday.jpg" alt="Still from the Brightday video"
+                     width="480" height="854" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">Brightday</h4>
+              <p class="card__desc">Morning-routine UGC ad.</p>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/hair-peps.mp4" data-title="Hair Peps" data-videos="assets/video/hair-peps.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Hair Peps video">
+                <img class="card__poster" src="assets/img/posters/hair-peps.jpg" alt="Still from the Hair Peps video"
+                     width="608" height="1080" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">Hair Peps</h4>
+              <p class="card__desc">Creator-style UGC ad for a hair care product.</p>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/aurelle.mp4" data-title="Aurelle" data-videos="assets/video/aurelle.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Aurelle video">
+                <img class="card__poster" src="assets/img/posters/aurelle.jpg" alt="Still from the Aurelle video"
+                     width="608" height="1080" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">Aurelle</h4>
+              <p class="card__desc">UGC ad for the Aurelle product diffuser.</p>
+            </li>
+          </ul>
+        </div>
+
+        <div class="work__group">
+          <h3 class="label reveal">Social Reels</h3>
+          <ul class="grid">
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/real-estate-1.mp4" data-title="Real Estate Reel"
+                 data-videos="assets/video/real-estate-1.mp4 assets/video/real-estate-2.mp4 assets/video/real-estate-3.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Real Estate Reel videos (3)">
+                <img class="card__poster" src="assets/img/posters/real-estate-1.jpg" alt="Still from the Real Estate Reel video"
+                     width="608" height="1080" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                <span class="card__tag" aria-hidden="true">3 videos</span>
+              </a>
+              <h4 class="card__title">Real Estate Reel</h4>
+              <p class="card__desc">Property showcase reels.</p>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/salmon-recipe.mp4" data-title="Salmon Recipe" data-videos="assets/video/salmon-recipe.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Salmon Recipe video">
+                <img class="card__poster" src="assets/img/posters/salmon-recipe.jpg" alt="Still from the Salmon Recipe video"
+                     width="608" height="1080" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">Salmon Recipe</h4>
+              <p class="card__desc">One-pan, 35-minute cooking reel.</p>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/washweb.mp4" data-title="WashWeb" data-videos="assets/video/washweb.mp4"
+                 data-w="608" data-h="1080" aria-label="Play WashWeb video">
+                <img class="card__poster" src="assets/img/posters/washweb.jpg" alt="Still from the WashWeb video"
+                     width="608" height="1080" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">WashWeb</h4>
+              <p class="card__desc">Car detailing reel with bold captions.</p>
+            </li>
+          </ul>
+        </div>
+
+        <div class="work__group">
+          <h3 class="label reveal">Captioned Shorts</h3>
+          <ul class="grid">
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/motivational-reel.mp4" data-title="Motivational Reel" data-videos="assets/video/motivational-reel.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Motivational Reel video">
+                <img class="card__poster" src="assets/img/posters/motivational-reel.jpg" alt="Still from the Motivational Reel video"
+                     width="608" height="1080" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">Motivational Reel</h4>
+              <p class="card__desc">Psychology-driven edit with dynamic captions.</p>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/podcast-clips.mp4" data-title="Podcast Clips" data-videos="assets/video/podcast-clips.mp4"
+                 data-w="720" data-h="912" aria-label="Play Podcast Clips video">
+                <img class="card__poster" src="assets/img/posters/podcast-clips.jpg" alt="Still from the Podcast Clips video"
+                     width="720" height="912" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">Podcast Clips</h4>
+              <p class="card__desc">Podcast highlights cut for vertical scrolling.</p>
+            </li>
+          </ul>
+        </div>
+
+        <div class="work__group">
+          <h3 class="label reveal">Animation &amp; Trailers</h3>
+          <ul class="grid">
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/eureka-app.mp4" data-title="Eureka App" data-videos="assets/video/eureka-app.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Eureka App video">
+                <img class="card__poster" src="assets/img/posters/eureka-app.jpg" alt="Still from the Eureka App video"
+                     width="608" height="1080" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">Eureka App</h4>
+              <p class="card__desc">3D animated video sales letter for a rewards app.</p>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/anime-trailer.mp4" data-title="Anime Trailer" data-videos="assets/video/anime-trailer.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Anime Trailer video">
+                <img class="card__poster" src="assets/img/posters/anime-trailer.jpg" alt="Still from the Anime Trailer video"
+                     width="608" height="1080" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              </a>
+              <h4 class="card__title">Anime Trailer</h4>
+              <p class="card__desc">Cinematic AI trailer using camera control and Omni reference.</p>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section contact" id="contact">
+      <div class="container">
+        <h2 class="section__title contact__title reveal"><span class="contact__underline">Let's work together.</span></h2>
+        <p class="contact__line reveal"><a href="mailto:leufard3377@gmail.com">leufard3377@gmail.com</a></p>
+        <p class="contact__line reveal"><a href="https://www.onlinejobs.ph/jobseekers/info/2432440" target="_blank" rel="noopener">OnlineJobs.ph profile<span class="sr-only"> (opens in a new tab)</span></a></p>
+        <p class="contact__cta reveal"><a class="btn btn--primary" href="mailto:leufard3377@gmail.com"><span class="btn__label">Email Me</span></a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>© 2026 Leufard Vallega</p>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <div class="lightbox__backdrop" data-close></div>
+    <div class="lightbox__dialog" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+      <p class="sr-only" id="lightbox-title">Video</p>
+      <button class="lightbox__close" type="button" aria-label="Close video">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <video class="lightbox__video" controls playsinline></video>
+      <button class="lightbox__prev" type="button" aria-label="Previous video" hidden>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="lightbox__next" type="button" aria-label="Next video" hidden>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <p class="lightbox__count" aria-live="polite" hidden></p>
+    </div>
+  </div>
+</body>
+</html>
