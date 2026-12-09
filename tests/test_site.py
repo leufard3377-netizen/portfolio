@@ -4,6 +4,7 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from htmlkit import parse_html, find_all
 from test_media import EXPECTED_SIZES
+from prepare_media import probe
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = [
@@ -184,3 +185,24 @@ class SiteTest(unittest.TestCase):
         hrefs = [l.attrs.get("href") for l in find_all(self.doc, "link")]
         self.assertIn("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap", hrefs)
         self.assertIn("css/style.css", hrefs)
+
+    SITE = "https://leufard3377-netizen.github.io/portfolio/"
+    def test_social_preview_tags(self):
+        m = meta_map(self.doc)
+        want = {"og:type": "website", "og:site_name": "Leufard Vallega", "og:title": "Leufard Vallega — AI Video Editor",
+                "og:description": "Short-form videos that stop the scroll: AI UGC ads, social reels, captioned shorts, 3D animation VSLs and AI trailers.",
+                "og:url": self.SITE, "og:image": self.SITE + "assets/img/og.jpg", "og:image:width": "1200",
+                "og:image:height": "630", "og:image:alt": "Leufard Vallega, AI video editor",
+                "twitter:card": "summary_large_image"}
+        for k, v in want.items():
+            self.assertEqual(m.get(k), v, k)
+        canonical = [l for l in find_all(self.doc, "link") if l.attrs.get("rel") == "canonical"]
+        self.assertEqual(canonical[0].attrs["href"], self.SITE)
+    def test_icons(self):
+        links = {(l.attrs.get("rel"), l.attrs.get("href"), l.attrs.get("sizes")) for l in find_all(self.doc, "link")}
+        for want in [("icon", "assets/img/favicon.svg", None), ("icon", "assets/img/favicon-32.png", "32x32"),
+                     ("apple-touch-icon", "assets/img/apple-touch-icon.png", None)]:
+            self.assertIn(want, links)
+        for name, size in {"favicon-32.png": (32, 32), "apple-touch-icon.png": (180, 180), "og.jpg": (1200, 630)}.items():
+            info = probe(ROOT / "assets/img" / name)
+            self.assertEqual((info["width"], info["height"]), size, name)
