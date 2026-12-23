@@ -7,6 +7,7 @@ from test_media import EXPECTED_SIZES
 from prepare_media import probe
 
 ROOT = Path(__file__).resolve().parents[1]
+PAGES = ("index.html", "how-i-work.html")
 GROUPS = [
     ("UGC Ads", [
         ("Zunari", "AI-generated UGC ad for a fresh orange juice brand.", ["zunari"]),
@@ -143,24 +144,34 @@ class SiteTest(unittest.TestCase):
         tagline = find_all(self.doc, "p", cls="hero__tagline")[0]
         self.assertEqual(find_all(tagline, cls="sr-only")[0].text(), "Short-form videos that stop the scroll.")
 
-    def test_images_have_alt_and_size(self):
+    def test_images_have_alt(self):
         for img in find_all(self.doc, "img"):
             self.assertTrue(img.attrs.get("alt"), img.attrs.get("src"))
-            self.assertTrue(img.attrs.get("width") and img.attrs.get("height"), img.attrs.get("src"))
+
+    def test_images_have_size(self):
+        for page in PAGES:
+            for img in find_all(parse_html(ROOT / page), "img"):
+                self.assertTrue(img.attrs.get("width") and img.attrs.get("height"), (page, img.attrs.get("src")))
 
     def test_local_references_exist(self):
-        for n in find_all(self.doc):
-            refs = [n.attrs.get("src"), n.attrs.get("href")] + n.attrs.get("data-videos", "").split()
-            for r in refs:
-                if r and not re.match(r"^(https?:|mailto:|#)", r):
-                    self.assertTrue((ROOT / r).is_file(), r)
+        docs = {page: parse_html(ROOT / page) for page in PAGES}
+        for page, doc in docs.items():
+            for n in find_all(doc):
+                refs = [n.attrs.get("src"), n.attrs.get("href")] + n.attrs.get("data-videos", "").split()
+                for r in refs:
+                    if r and not re.match(r"^(https?:|mailto:)", r):
+                        path, _, fragment = r.partition("#")
+                        self.assertTrue((ROOT / (path or page)).is_file(), (page, r))
+                        if fragment:
+                            self.assertTrue(find_all(docs[path or page], id=fragment), (page, r))
 
     def test_external_hosts_are_known(self):
         allowed = {"fonts.googleapis.com", "fonts.gstatic.com", "www.onlinejobs.ph", "leufard3377-netizen.github.io"}
-        for n in find_all(self.doc):
-            for r in (n.attrs.get("src"), n.attrs.get("href")):
-                if r and r.startswith("http"):
-                    self.assertIn(urlparse(r).hostname, allowed, r)
+        for page in PAGES:
+            for n in find_all(parse_html(ROOT / page)):
+                for r in (n.attrs.get("src"), n.attrs.get("href")):
+                    if r and r.startswith("http"):
+                        self.assertIn(urlparse(r).hostname, allowed, (page, r))
 
     def test_scripts(self):
         scripts = find_all(self.doc, "script")

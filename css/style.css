@@ -46,7 +46,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-h1, h2, h3, h4, p, ul { margin: 0; }
+h1, h2, h3, h4, p, ul, figure, blockquote { margin: 0; }
 ul { padding: 0; list-style: none; }
 img, video { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
@@ -243,7 +243,8 @@ html:not(.js) .nav::before { opacity: 1; }
   row-gap: 40px;
   padding-block: 40px 8px;
 }
-.hero__name {
+.hero__name,
+.how__title {
   font-size: 64px;
   font-weight: 700;
   line-height: 1.05;
@@ -296,7 +297,8 @@ html:not(.js) .nav::before { opacity: 1; }
 }
 
 @media (max-width: 599px) {
-  .hero__name { font-size: 40px; }
+  .hero__name,
+  .how__title { font-size: 40px; }
 }
 
 /* ---------- Sections ---------- */
@@ -376,7 +378,8 @@ html:not(.js) .nav::before { opacity: 1; }
   opacity: 0;
   pointer-events: none;
 }
-.card__media {
+.card__media,
+.frame {
   position: relative;
   display: block;
   aspect-ratio: 9 / 16;
@@ -387,7 +390,9 @@ html:not(.js) .nav::before { opacity: 1; }
 .card--wide::before,
 .card--wide .card__media { aspect-ratio: 16 / 9; }
 .card__poster,
-.card__video {
+.card__video,
+.frame img,
+.sheet__item img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -411,6 +416,7 @@ html:not(.js) .nav::before { opacity: 1; }
 }
 .card__pill { bottom: 12px; }
 .card__tag { top: 12px; }
+.card__tag--used { background: var(--accent); }
 .card__title {
   margin-top: 16px;
   font-size: 20px;
@@ -434,6 +440,170 @@ html:not(.js) .nav::before { opacity: 1; }
   .card__pill { opacity: 0; }
   .card__media:hover .card__pill,
   .card--wide .card__pill { opacity: 1; }
+}
+
+/* ---------- How I Work page ---------- */
+.how { padding-top: 56px; }
+.how__lead {
+  max-width: 760px;
+  margin-top: 20px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+.how__sheet { margin-top: 44px; }
+.text {
+  max-width: 640px;
+  margin-top: 16px;
+}
+.text + .text { margin-top: 12px; }
+
+/* The contact sheet: every piece made for one reel, the failed ones crossed out, the finished reel last. */
+.sheet {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+.sheet__item {
+  position: relative;
+  display: block;
+  aspect-ratio: 9 / 16;
+  border-radius: 6px;
+  background: var(--placeholder);
+}
+.sheet__item img { border-radius: inherit; }
+.sheet__item--failed img {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+.sheet__cross {
+  position: absolute;
+  inset: 0;
+  width: 46%;
+  margin: auto;
+}
+/* The ring is a shadow, so the outline stays free to show keyboard focus. */
+.sheet__item--reel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px var(--accent); }
+.sheet__play {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(17, 17, 17, 0.8);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* Text beside media, --side is the width of the media. Below 1024px the media goes under the text. */
+.split {
+  --side: 520px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px 72px;
+}
+.split--price {
+  --side: 340px;
+  column-gap: 96px;
+  margin-top: 40px;
+}
+.split--covers { --side: 640px; }
+.split__frames,
+.pair__frames,
+.covers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.pair__frames { gap: 8px; }
+.covers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pairs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px 32px;
+  margin-top: 40px;
+}
+
+.price {
+  width: 100%;
+  border-collapse: collapse;
+}
+.price th,
+.price td {
+  padding: 7px 0;
+  font-weight: 400;
+  text-align: left;
+}
+.price td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.price tr:last-child > * { font-weight: 600; }
+
+.note {
+  margin-top: 16px;
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.log {
+  --time: 72px;
+  padding: 24px 28px;
+  border-radius: 12px;
+  background: var(--placeholder);
+  font-size: 15px;
+  line-height: 1.75;
+  font-variant-numeric: tabular-nums;
+}
+.log__line {
+  display: grid;
+  grid-template-columns: var(--time) minmax(0, 1fr);
+}
+.log__time,
+.log__more { color: var(--muted); }
+.log__line--wrong > :last-child { font-weight: 600; }
+.log__more { padding-left: var(--time); }
+.log + .card__desc { margin-top: 12px; }
+
+@media (min-width: 600px) {
+  .split > :last-child { max-width: var(--side); }
+}
+@media (min-width: 768px) {
+  .pairs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) var(--side);
+    align-items: center;
+  }
+  .split--price { align-items: start; }
+}
+@media (max-width: 767px) {
+  .how { padding-top: 32px; }
+  .sheet {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sheet__play {
+    bottom: 5px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+  .sheet__word { display: none; }
+  .split__frames,
+  .covers { gap: 8px; }
+  .note { font-size: 28px; }
+  .log {
+    --time: 60px;
+    padding: 18px 20px;
+    font-size: 14px;
+  }
 }
 
 /* ---------- Buttons ---------- */
@@ -636,6 +806,10 @@ html.is-locked body { padding-right: var(--scrollbar, 0px); }
 }
 .lightbox :focus-visible { outline-color: var(--bg); }
 .card__media:focus-visible .card__pill { opacity: 1; }
+.sheet__item--reel:focus-visible {
+  outline-color: var(--text);
+  outline-offset: 8px;
+}
 
 /* ---------- Motion: only under html.anim ---------- */
 html.anim { scroll-behavior: smooth; }

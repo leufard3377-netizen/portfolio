@@ -1,4 +1,4 @@
-"""A small DOM built on html.parser, enough for the site tests to query index.html."""
+"""A small DOM built on html.parser, enough for the site tests to query the pages."""
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -61,6 +61,12 @@ def parse_html(path: Path) -> Node:
     builder.feed(Path(path).read_text(encoding="utf-8"))
     builder.close()
     return builder.root
+
+
+def shape(node):
+    """A node as plain data, to compare the same part of two pages: whitespace collapsed, blank text left out."""
+    children = [" ".join(c.split()) if isinstance(c, str) else shape(c) for c in node.children]
+    return (node.tag, node.attrs, [c for c in children if c])
 
 
 def find_all(node, tag=None, cls=None, id=None):
