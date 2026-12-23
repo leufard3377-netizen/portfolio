@@ -25,11 +25,12 @@ GROUPS = [
         ("Eureka App", "3D animated video sales letter for a rewards app.", ["eureka-app"]),
         ("Anime Trailer", "Cinematic AI trailer using camera control and Omni reference.", ["anime-trailer"])]),
 ]
+ABOUT_LINK = "See how I work: what one reel cost, what failed and how it was fixed."
 COPY = [
     "Leufard Vallega", "AI Video Editor", "Short-form videos that stop the scroll.", "tell a story", "sell", "connect",
     "View Work", "Contact", "Your Vision, Creatively Brought to Life",
     "I'm Ford, an AI video editor. I turn ideas into short-form videos — UGC ads, reels, VSLs and trailers — built to grab attention and keep it.",
-    "Services", "Selected Work", "A few recent projects.", "Let's work together.", "leufard3377@gmail.com",
+    ABOUT_LINK, "Services", "Selected Work", "A few recent projects.", "Let's work together.", "leufard3377@gmail.com",
     "OnlineJobs.ph profile", "Email Me", "© 2026 Leufard Vallega",
 ]
 SERVICES = ["AI UGC Ads", "Social Reels", "Captioned Shorts", "3D Animation VSLs", "AI Trailers"]
@@ -59,7 +60,8 @@ class SiteTest(unittest.TestCase):
         navs = find_all(self.doc, "nav")
         self.assertEqual([(n.attrs.get("id"), n.attrs.get("aria-label")) for n in navs], [("nav-menu", "Main")])
         self.assertEqual([(a.attrs["href"], a.text()) for a in find_all(navs[0], "a", cls="nav__link")],
-                         [("#home", "Home"), ("#about", "About"), ("#work", "Work"), ("#contact", "Contact")])
+                         [("#home", "Home"), ("#about", "About"), ("#work", "Work"),
+                          ("how-i-work.html", "How I Work"), ("#contact", "Contact")])
         brand = find_all(self.doc, "a", cls="nav__brand")[0]
         self.assertEqual((brand.attrs["href"], brand.text()), ("#home", "Leufard Vallega"))
         toggle = find_all(self.doc, "button", cls="nav__toggle")[0]
@@ -75,11 +77,20 @@ class SiteTest(unittest.TestCase):
     def test_reveal_targets(self):
         targets = (find_all(self.doc, "h2") + find_all(self.doc, "h3") + find_all(self.doc, "li", cls="card")
                    + find_all(self.doc, "p", cls="section__subtitle") + find_all(self.doc, "p", cls="about__body")
+                   + find_all(self.doc, "p", cls="about__more")
                    + find_all(self.doc, "p", cls="contact__line") + find_all(self.doc, "p", cls="contact__cta"))
         cards = sum(len(cs) for _, cs in GROUPS)
-        self.assertEqual(len(targets), 3 + (1 + len(GROUPS)) + cards + 1 + 1 + 2 + 1)
+        self.assertEqual(len(targets), 3 + (1 + len(GROUPS)) + cards + 1 + 1 + 1 + 2 + 1)
         for n in targets:
             self.assertIn("reveal", n.attrs.get("class", "").split(), f"{n.tag}: {n.text()[:30]}")
+
+    def test_about_leads_to_how_i_work(self):
+        text = find_all(self.doc, "div", cls="about__text")[0]
+        self.assertEqual([(n.tag, n.attrs["class"].split()[0]) for n in text.elements()],
+                         [("h2", "section__title"), ("p", "about__body"), ("p", "about__more"), ("h3", "label"), ("ul", "services")])
+        [line] = find_all(text, "p", cls="about__more")
+        [link] = find_all(line, "a")
+        self.assertEqual((link.attrs, link.text(), line.text()), ({"href": "how-i-work.html"}, ABOUT_LINK, ABOUT_LINK))
 
     def test_work_groups_and_cards(self):
         groups = find_all(self.doc, "div", cls="work__group")

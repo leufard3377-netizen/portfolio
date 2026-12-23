@@ -90,6 +90,17 @@ T.test('stripped preview: writes only pages of this folder', async () => {
   frame.remove();
   T.eq(title, 'Portfolio without scripts', 'the empty preview stays');
 });
+T.test('no-JS: the five menu links fit one row on a phone from 360px up', async () => {
+  for (const page of ['index.html', 'how-i-work.html']) {
+    const { win, doc } = await T.openSite({ page, strip: 'scripts', width: 360 });
+    doc.documentElement.style.scrollbarWidth = 'none'; // a phone's scrollbar takes no room
+    T.eq(doc.documentElement.clientWidth, 360, 'the whole width');
+    const links = $$(doc, '.nav__link').map(a => a.getBoundingClientRect());
+    T.eq(links.map(b => b.top), Array(5).fill(links[0].top), page + ', one row');
+    T.assert(links[4].right <= 340, page + ', the last link ends at ' + links[4].right);
+    T.near(parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop), $(doc, '.nav').getBoundingClientRect().height, 0.5, page + ', anchors land below the bar');
+  }
+});
 T.test('nav: backdrop fades in after 40px of scrolling', async () => {
   const { win, doc } = await T.openSite();
   const nav = $(doc, '.nav'), backdrop = () => win.getComputedStyle(nav, '::before').opacity;
@@ -130,6 +141,17 @@ T.test('nav: active link and underline follow the section in view', async () => 
   T.near(mtx(win, ind).e, link.offsetLeft, 1, 'underline x');
   T.near(mtx(win, ind).a, link.offsetWidth / 100, 0.02, 'underline width');
 });
+T.test('nav: scrolling marks the four sections and never the link to another page', async () => {
+  const { win, doc } = await T.openSite({ motion: 'off' });
+  const seen = [], end = doc.documentElement.scrollHeight - win.innerHeight;
+  for (let y = 0; y < end + 300; y += 300) {
+    await T.scrollToY(win, y);
+    const active = $$(doc, '.nav__link.is-active').map(a => a.getAttribute('href')).join(' + ');
+    if (seen[seen.length - 1] !== active) seen.push(active);
+    T.eq($(doc, '.nav__link[href="how-i-work.html"]').getAttribute('aria-current'), null, 'other page at ' + y + 'px');
+  }
+  T.eq(seen, ['#home', '#about', '#work', '#contact'], 'active links from top to bottom');
+});
 // So low that the first section starts below the line where a section becomes active.
 T.test('nav: in a very low window the script still runs and Home is active', async () => {
   const { win, doc } = await T.openSite({ height: 120 });
@@ -141,6 +163,12 @@ T.test('nav: Contact is active at the bottom of a tall window', async () => {
   const { win, doc } = await T.openSite({ height: 1200 });
   await T.scrollToY(win, doc.documentElement.scrollHeight);
   T.assert($(doc, '.nav__link[href="#contact"]').classList.contains('is-active'), 'contact active');
+});
+T.test('about: the line to How I Work looks like the contact links', async () => {
+  const { win, doc } = await T.openSite();
+  const color = s => win.getComputedStyle($(doc, s)).color;
+  T.eq(color('.about__more a'), 'rgb(37, 99, 235)', 'accent');
+  T.eq(color('.about__more a'), color('.contact__line a'), 'same as the contact links');
 });
 T.test('reveal: elements reveal once and stay revealed', async () => {
   const { win, doc } = await T.openSite();

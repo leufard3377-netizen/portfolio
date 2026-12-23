@@ -234,6 +234,9 @@ html:not(.js) .nav::before { opacity: 1; }
      grows to 80px; where everything fits one row it stays 64px (48px plus the padding). */
   html:not(.js) { scroll-padding-top: 80px; }
   html:not(.js) .nav__inner { min-height: 48px; padding-block: 8px; }
+  /* Five links in one row from 360px up, each still 40px high. */
+  html:not(.js) .nav__links { column-gap: 14px; }
+  html:not(.js) .nav__link { font-size: 15px; line-height: 24px; }
 }
 
 /* ---------- Hero ---------- */
@@ -322,6 +325,7 @@ html:not(.js) .nav::before { opacity: 1; }
   max-width: 640px;
   margin-top: 20px;
 }
+.about__more { margin-top: 12px; }
 .about .label { margin-top: 48px; }
 .about__inner {
   display: grid;
@@ -700,11 +704,13 @@ html:not(.js) .nav::before { opacity: 1; }
   line-height: 1.4;
 }
 .contact__title + .contact__line { margin-top: 36px; }
-.contact__line a { color: var(--accent); }
+.contact__line a,
+.about__more a { color: var(--accent); }
 .contact__cta { margin-top: 32px; }
 
 @media (hover: hover) and (pointer: fine) {
-  .contact__line a:hover {
+  .contact__line a:hover,
+  .about__more a:hover {
     text-decoration: underline;
     text-underline-offset: 4px;
   }
