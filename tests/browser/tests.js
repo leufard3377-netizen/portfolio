@@ -348,7 +348,28 @@ T.test('rotator: reduced motion shows "stop the scroll" only', async () => {
   T.eq(phrase(doc), 'stop the scroll', 'static');
   T.eq($$(doc, '.rotator__item').filter(el => win.getComputedStyle(el).opacity !== '0').length, 1, 'one phrase visible');
 });
-const card = (doc, title) => $$(doc, '.card__media').find(a => a.dataset.title === title);
+// A slow phone shows the page in its own font until Inter arrives, and that font is narrower. The hero must
+// break its lines at the same places in both, or the buttons and the showreel jump down.
+T.test('hero: nothing moves when Inter replaces the font of the device', async () => {
+  const { win, doc, frame } = await T.openSite({ motion: 'off' });
+  doc.documentElement.style.scrollbarWidth = 'none'; // a phone's scrollbar takes no room
+  await doc.fonts.ready;
+  T.assert([...doc.fonts].some(f => f.family.includes('Inter') && f.status === 'loaded'), 'Inter is here (needs the internet)');
+  const inter = win.getComputedStyle(doc.body).fontFamily, device = inter.replace(/^"?Inter"?, /, '');
+  const look = font => {
+    doc.body.style.fontFamily = font;
+    return [box($(doc, '.nav__brand')).width, ...['.hero__actions', '.hero__media', '#about'].map(s => Math.round(docY(win, $(doc, s))))];
+  };
+  const moved = [];
+  for (const width of [320, 331, 360, 375, 390, 405, 412, 430, 768, 1024, 1055, 1280]) {
+    frame.style.width = width + 'px';
+    const [narrow, ...before] = look(device), [wide, ...after] = look(inter);
+    T.assert(win.innerWidth === width && wide > narrow + 1, width + 'px: Inter is the wider font (' + narrow + ', ' + wide + ')');
+    if (before.join() !== after.join()) moved.push(width + 'px ' + before.join('/') + ' > ' + after.join('/'));
+  }
+  T.eq(moved, [], 'buttons/showreel/About');
+});
+const card =(doc, title) => $$(doc, '.card__media').find(a => a.dataset.title === title);
 const lb = doc => $(doc, '#lightbox');
 const lbv = doc => $(doc, '.lightbox__video');
 const isOpen = doc => !lb(doc).hidden && lb(doc).classList.contains('is-open');
