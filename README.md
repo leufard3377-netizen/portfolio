@@ -1,16 +1,18 @@
 # Leufard Vallega: portfolio
 
-The one-page portfolio of Leufard Vallega (Ford), AI video editor. It is plain HTML, CSS and
-JavaScript with no build step, served by GitHub Pages at
+The portfolio of Leufard Vallega (Ford), AI video editor: a home page, and a page that shows how he
+works. It is plain HTML, CSS and JavaScript with no build step, served by GitHub Pages at
 https://leufard3377-netizen.github.io/portfolio/.
 
 | Path | What it is |
 |---|---|
-| `index.html` | the page: hero with the showreel, about, work, contact |
+| `index.html` | the home page: hero with the showreel, about, work, contact |
+| `how-i-work.html` | the How I Work page: what one reel cost, what failed and how it was fixed |
 | `css/style.css`, `js/main.js` | styles and behaviour (no libraries) |
 | `assets/video/`, `assets/img/posters/` | the web videos and their poster frames |
+| `assets/img/how/` | the pictures of the How I Work page |
 | `assets/img/` | photo, link preview image (`og.jpg`) and icons |
-| `tools/prepare_media.py` | makes the web videos, posters and photo from `raw/` |
+| `tools/prepare_media.py` | makes the web videos, posters, photo and How I Work pictures from `raw/` |
 | `tools/render_assets.py` | renders `og.jpg` and the PNG icons |
 | `raw/` | the original files; git ignores this folder, so it is never committed |
 | `tests/` | Python checks and the browser test page |
@@ -58,6 +60,18 @@ The showreel is the film in the hero. It is the first entry of `MEDIA`, with set
 and run `python tools/prepare_media.py --only showreel`. Keep it 16:9; the page and the tests
 expect 1920 x 1080.
 
+## Change the How I Work page
+
+The page shows real numbers and real mistakes. Change a number only when its source has changed.
+
+1. `tests/test_how.py` holds the whole text in `COPY` and every video link in `PLAYERS`. Change them
+   there too.
+2. The menu button, the contact block, the footer, the video player and the script in the `<head>`
+   stand in both pages. Change them in both files; a test compares them.
+3. The pictures are listed in `STILLS` in `tools/prepare_media.py`: the source in `raw/`, the size,
+   and for a clip the second the picture is taken from. `python tools/prepare_media.py --stills`
+   makes them all again. The clips are the last four entries of `MEDIA`.
+
 ## Run the tests
 
 ```
@@ -68,9 +82,9 @@ This checks the media files, the page's text, links, cards and tags.
 
 For the behaviour and animations, start the local server and open
 http://localhost:8000/tests/browser/run.html in a full-size window. Keep that tab in front:
-browsers slow down background tabs and the timing tests then fail. A run takes about a minute,
+browsers slow down background tabs and the timing tests then fail. A run takes about two minutes,
 and the results list on the right ends with `DONE`. Add `?grep=lightbox` (any word) to run only
-the tests whose names contain it.
+the tests whose names contain it, or `?grep=how:` for the How I Work page.
 
 ## Remake the link preview image and icons
 
