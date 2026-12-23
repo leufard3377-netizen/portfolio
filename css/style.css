@@ -280,28 +280,18 @@ html:not(.js) .nav::before { opacity: 1; }
   gap: 12px;
   margin-top: 32px;
 }
-.hero__media { max-width: 320px; }
-.hero__photo {
-  width: 100%;
-  height: auto;
-  border-radius: 16px;
-}
 
 /* .container is content-box, so the 96px of block padding comes off the min-height:
-   the hero's outer height is min(100svh - 64px, 900px), the first screen under the nav. */
-@media (min-width: 768px) {
+   the hero's outer height is min(100svh - 64px, 900px), the first screen under the nav.
+   The showreel gets the wide column, so the name breaks into two lines beside it. */
+@media (min-width: 1024px) {
   .hero__inner {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
     align-items: center;
-    column-gap: 64px;
+    column-gap: 56px;
     min-height: calc(min(calc(100vh - 64px), 900px) - 96px);
     min-height: calc(min(calc(100svh - 64px), 900px) - 96px);
     padding-block: 48px;
-  }
-  .hero__media {
-    justify-self: end;
-    width: 100%;
-    max-width: 420px;
   }
 }
 
@@ -331,6 +321,24 @@ html:not(.js) .nav::before { opacity: 1; }
   margin-top: 20px;
 }
 .about .label { margin-top: 48px; }
+.about__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px 64px;
+}
+.about__photo {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  border-radius: 16px;
+}
+@media (min-width: 768px) {
+  .about__inner {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    align-items: center;
+  }
+  .about__photo { max-width: none; }
+}
 .services {
   display: flex;
   flex-wrap: wrap;
@@ -376,6 +384,8 @@ html:not(.js) .nav::before { opacity: 1; }
   border-radius: 12px;
   background: var(--placeholder);
 }
+.card--wide::before,
+.card--wide .card__media { aspect-ratio: 16 / 9; }
 .card__poster,
 .card__video {
   position: absolute;
@@ -422,7 +432,8 @@ html:not(.js) .nav::before { opacity: 1; }
 }
 @media (hover: hover) and (pointer: fine) {
   .card__pill { opacity: 0; }
-  .card__media:hover .card__pill { opacity: 1; }
+  .card__media:hover .card__pill,
+  .card--wide .card__pill { opacity: 1; }
 }
 
 /* ---------- Buttons ---------- */
@@ -648,7 +659,7 @@ html.anim { scroll-behavior: smooth; }
 .anim .hero__label { transition-delay: 500ms; }
 .anim .hero__tagline { transition-delay: 580ms; }
 .anim .hero__actions { transition-delay: 660ms; }
-.anim .hero__photo {
+.anim .hero__media {
   opacity: 0;
   transform: scale(1.04);
   transition: opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease);
@@ -658,7 +669,7 @@ html.anim { scroll-behavior: smooth; }
 .anim .hero.is-loaded .hero__label,
 .anim .hero.is-loaded .hero__tagline,
 .anim .hero.is-loaded .hero__actions,
-.anim .hero.is-loaded .hero__photo {
+.anim .hero.is-loaded .hero__media {
   opacity: 1;
   transform: none;
 }

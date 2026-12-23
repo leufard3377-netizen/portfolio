@@ -5,7 +5,7 @@ const op = (win, el) => win.getComputedStyle(el).opacity;
 const mtx = (win, el, pseudo) => new win.DOMMatrix(win.getComputedStyle(el, pseudo).transform);
 const docY = (win, el) => el.getBoundingClientRect().top + win.scrollY;
 const key = (win, doc, k, extra = {}) => doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
-const SHOWN = '.reveal, .hero__label, .hero__tagline, .hero__actions, .hero__photo';
+const SHOWN = '.reveal, .hero__label, .hero__tagline, .hero__actions, .hero__media';
 
 T.test('classes: js and anim are set when motion is on', async () => {
   const { win, doc } = await T.openSite();
@@ -222,7 +222,7 @@ const phrase = doc => $(doc, '.rotator__item.is-active .accent').textContent;
 const loaded = doc => T.waitFor(() => $(doc, '.hero').classList.contains('is-loaded'), 1500, 'is-loaded');
 T.test('hero: starting states while main.js is held back', async () => {
   const { win, doc } = await T.openSite({ strip: 'main' });
-  const label = $(doc, '.hero__label'), photo = $(doc, '.hero__photo'), word = $(doc, '.hero__word-inner');
+  const label = $(doc, '.hero__label'), photo = $(doc, '.hero__media'), word = $(doc, '.hero__word-inner');
   T.eq([op(win, label), op(win, photo)], ['0', '0'], 'hidden');
   T.near(mtx(win, label).f, 16, 0.5, 'label 16px lower');
   T.near(mtx(win, photo).a, 1.04, 0.001, 'photo at 1.04');
@@ -230,16 +230,16 @@ T.test('hero: starting states while main.js is held back', async () => {
 });
 T.test('hero: intro plays to its final state after load', async () => {
   const { win, doc } = await T.openSite(); await loaded(doc); await T.wait(1500);
-  for (const s of ['.hero__label', '.hero__tagline', '.hero__actions', '.hero__photo']) T.eq(op(win, $(doc, s)), '1', s);
+  for (const s of ['.hero__label', '.hero__tagline', '.hero__actions', '.hero__media']) T.eq(op(win, $(doc, s)), '1', s);
   T.near(mtx(win, $(doc, '.hero__label')).f, 0, 0.01, 'label in place');
-  T.near(mtx(win, $(doc, '.hero__photo')).a, 1, 0.001, 'photo at 1');
+  T.near(mtx(win, $(doc, '.hero__media')).a, 1, 0.001, 'photo at 1');
   for (const w of $$(doc, '.hero__word-inner')) T.near(mtx(win, w).f, 0, 0.01, 'word in place');
 });
 T.test('hero: words 100 ms apart; label, tagline, buttons at 500/580/660 ms; photo at 100 ms', async () => {
   const { win, doc } = await T.openSite(); await loaded(doc);
   const d = el => win.getComputedStyle(el).transitionDelay.split(',')[0].trim();
   T.eq($$(doc, '.hero__word-inner').map(d), ['0s', '0.1s'], 'words');
-  T.eq(['.hero__label', '.hero__tagline', '.hero__actions', '.hero__photo'].map(s => d($(doc, s))), ['0.5s', '0.58s', '0.66s', '0.1s'], 'sequence');
+  T.eq(['.hero__label', '.hero__tagline', '.hero__actions', '.hero__media'].map(s => d($(doc, s))), ['0.5s', '0.58s', '0.66s', '0.1s'], 'sequence');
 });
 T.test('rotator: stop the scroll → tell a story → sell → connect → wraps, every 2.5 s', async () => {
   const { win, doc } = await T.openSite();
@@ -319,6 +319,27 @@ T.test('lightbox: a card opens its video with sound and controls', async () => {
   key(win, doc, 'ArrowRight');
   T.assert(lbv(doc).getAttribute('src').endsWith('zunari.mp4'), 'arrow keys do nothing for one video');
   T.eq($(doc, '#lightbox-title').textContent, 'Zunari video', 'dialog title');
+});
+T.test('showreel: on the first screen, whole, on a desktop and on a phone', async () => {
+  for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844], [375, 667]]) {
+    const { win, doc } = await T.openSite({ width, height, motion: 'off' });
+    const r = card(doc, 'Showreel').getBoundingClientRect(), at = width + 'x' + height + ': ';
+    T.assert(r.top >= $(doc, '.nav').getBoundingClientRect().bottom && r.bottom <= win.innerHeight, at + 'film at ' + Math.round(r.top) + '-' + Math.round(r.bottom));
+    T.near(r.width / r.height, 16 / 9, 0.02, at + 'uncropped 16:9');
+    T.eq(op(win, $(doc, '.hero .card__pill')), '1', at + 'Play button shown without hovering');
+    T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, at + 'no horizontal overflow');
+  }
+});
+T.test('showreel: plays with sound in the lightbox', async () => {
+  const { win, doc } = await T.openSite();
+  card(doc, 'Showreel').click();
+  T.assert(isOpen(doc) && lbv(doc).getAttribute('src').endsWith('assets/video/showreel.mp4'), 'open');
+  T.eq(lbv(doc).muted, false, 'sound');
+  // A scripted click is no user gesture, so some browsers refuse sound here: mute to prove the file plays.
+  lbv(doc).muted = true;
+  await lbv(doc).play();
+  await T.waitFor(() => lbv(doc).currentTime > 0.3, 8000, 'playing');
+  T.eq([lbv(doc).videoWidth, lbv(doc).videoHeight], [1920, 1080], 'frame');
 });
 T.test('lightbox: every card opens its own video with sound', async () => {
   const { win, doc } = await T.openSite();

@@ -111,6 +111,29 @@ class SiteTest(unittest.TestCase):
                 self.assertEqual(find_all(li, "h4", cls="card__title")[0].text(), title)
                 self.assertEqual(find_all(li, "p", cls="card__desc")[0].text(), desc)
 
+    def test_showreel_is_in_the_hero(self):
+        """The first video on the page: a visitor meets it before the About text and the cards."""
+        media = find_all(find_all(self.doc, "section", id="home")[0], "div", cls="hero__media")[0]
+        a = find_all(media, "a", cls="card__media")[0]
+        self.assertIs(a, find_all(self.doc, "a", cls="card__media")[0])
+        w, h = EXPECTED_SIZES["showreel"]
+        self.assertEqual((a.attrs["href"], a.attrs["data-videos"]), ("assets/video/showreel.mp4",) * 2)
+        self.assertEqual((a.attrs["data-title"], a.attrs["aria-label"]), ("Showreel", "Play Showreel video"))
+        self.assertEqual((a.attrs["data-w"], a.attrs["data-h"]), (str(w), str(h)))
+        img = find_all(a, "img", cls="card__poster")[0]
+        self.assertEqual((img.attrs["src"], img.attrs["alt"]), ("assets/img/posters/showreel.jpg", "Still from the Showreel video"))
+        self.assertEqual((img.attrs["width"], img.attrs["height"]), (str(w), str(h)))
+        self.assertNotIn("loading", img.attrs, "the first picture on the page is not lazy")
+        v = find_all(a, "video", cls="card__video")[0]
+        self.assertEqual(v.attrs.get("preload"), "none")
+        self.assertNotIn("src", v.attrs)
+        self.assertIn("Play showreel", find_all(a, cls="card__pill")[0].text())
+
+    def test_photo_is_in_about(self):
+        photos = [i for i in find_all(self.doc, "img") if i.attrs["src"] == "assets/img/photo.jpg"]
+        self.assertEqual(photos, find_all(find_all(self.doc, "section", id="about")[0], "img"))
+        self.assertEqual(len(photos), 1)
+
     def test_rotating_tagline(self):
         items = find_all(self.doc, "span", cls="rotator__item")
         self.assertEqual([find_all(i, cls="accent")[0].text() for i in items], ["stop the scroll", "tell a story", "sell", "connect"])

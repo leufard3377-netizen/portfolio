@@ -5,6 +5,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import prepare_media as pm
 
 EXPECTED_SIZES = {
+    "showreel": (1920, 1080),
     "zunari": (720, 912), "brightday": (480, 854), "hair-peps": (608, 1080), "aurelle": (608, 1080),
     "real-estate-1": (608, 1080), "real-estate-2": (608, 1080), "real-estate-3": (608, 1080),
     "salmon-recipe": (608, 1080), "washweb": (608, 1080), "motivational-reel": (608, 1080),
@@ -49,8 +50,10 @@ class MappingTest(unittest.TestCase):
             self.skipTest("no raw/ folder: it is git-ignored, so a fresh clone has none")
         for m in pm.MEDIA:
             self.assertTrue((ROOT / "raw" / m["source"]).is_file(), m["source"])
-    def test_only_zunari_and_podcast_keep_their_frame(self):
-        self.assertEqual({m["slug"] for m in pm.MEDIA if m["frame"] == "native"}, {"zunari", "podcast-clips"})
+    def test_only_the_showreel_zunari_and_podcast_keep_their_frame(self):
+        self.assertEqual({m["slug"] for m in pm.MEDIA if m["frame"] == "native"}, {"showreel", "zunari", "podcast-clips"})
+    def test_only_the_showreel_may_pass_8_mb(self):
+        self.assertEqual({m["slug"]: pm.size_limit(m) for m in pm.MEDIA if pm.size_limit(m) != 8_000_000}, {"showreel": 15_000_000})
     def test_select(self):
         self.assertEqual(pm.select(pm.MEDIA, None), pm.MEDIA)
         self.assertEqual([m["slug"] for m in pm.select(pm.MEDIA, ["washweb"])], ["washweb"])
@@ -63,13 +66,15 @@ class MappingTest(unittest.TestCase):
                 with open(p, "wb") as f:
                     f.truncate(n)
             self.assertEqual(pm.oversized([under, at]), [at])
+            self.assertEqual(pm.oversized([under, at], 15_000_000), [])
 
 class OutputTest(unittest.TestCase):
     def test_videos_meet_size_codec_and_dimensions(self):
+        limits = {m["slug"]: pm.size_limit(m) for m in pm.MEDIA}
         for slug, size in EXPECTED_SIZES.items():
             p = ROOT / "assets/video" / f"{slug}.mp4"
             self.assertTrue(p.is_file(), slug)
-            self.assertLess(p.stat().st_size, 8_000_000, slug)
+            self.assertLess(p.stat().st_size, limits[slug], slug)
             info = pm.probe(p)
             self.assertEqual((info["width"], info["height"]), size, slug)
             self.assertEqual((info["vcodec"], info["acodec"]), ("h264", "aac"), slug)

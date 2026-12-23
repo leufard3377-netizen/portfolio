@@ -6,7 +6,7 @@ https://leufard3377-netizen.github.io/portfolio/.
 
 | Path | What it is |
 |---|---|
-| `index.html` | the page: hero, about, work, contact |
+| `index.html` | the page: hero with the showreel, about, work, contact |
 | `css/style.css`, `js/main.js` | styles and behaviour (no libraries) |
 | `assets/video/`, `assets/img/posters/` | the web videos and their poster frames |
 | `assets/img/` | photo, link preview image (`og.jpg`) and icons |
@@ -49,6 +49,14 @@ http://localhost:8000/?motion=on. `?motion=off` does the opposite.
 5. Tell the tests: add the slug and its size to `EXPECTED_SIZES` in `tests/test_media.py` (in the
    same order as `MEDIA`), and the card to `GROUPS` in `tests/test_site.py`.
 6. Run the tests (below).
+
+## Replace the showreel
+
+The showreel is the film in the hero. It is the first entry of `MEDIA`, with settings of its own:
+`poster` (the second its poster frame is taken from), `crf`, `maxrate` and `audio` (quality), and
+`limit` (15 MB instead of 8 MB). Put a copy of the new film in `raw/`, change `source` and `poster`,
+and run `python tools/prepare_media.py --only showreel`. Keep it 16:9; the page and the tests
+expect 1920 x 1080.
 
 ## Run the tests
 

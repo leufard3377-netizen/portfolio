@@ -3,9 +3,10 @@
 Usage: python tools/prepare_media.py [--only SLUG ...]
 
 Each video is re-encoded (H.264 High + AAC, at most 1080 px tall, +faststart),
-gets a JPG poster from its 1.0 s frame, and must end up under 8,000,000 bytes:
+gets a JPG poster (from its 1.0 s frame unless MEDIA says otherwise), and must end up under 8,000,000 bytes:
 a file that does not is redone with two-pass, and the script exits 1 naming
-any file that is still too big.
+any file that is still too big. The showreel has its own quality settings and
+limit in MEDIA.
 """
 import argparse
 import json
@@ -26,8 +27,13 @@ MAX_HEIGHT = 1080
 SIZE_LIMIT = 8_000_000
 TWO_PASS_TARGET = 7_600_000
 
-# Spec §10 order. "native" keeps the source frame (the two 4:5 videos).
+# Page order: the showreel in the hero, then the cards. "native" keeps the source frame
+# (the 16:9 showreel and the two 4:5 videos). The showreel is full HD at 60 fps with fine lines
+# and grain, so it gets a higher quality and a higher size limit; maxrate still caps its busy
+# opening, so it starts without stalling.
 MEDIA = [
+    {"slug": "showreel", "source": "ai-editor-showreel_video_2026-12-23_v01.mp4", "frame": "native",
+     "poster": 16.0, "crf": 22, "maxrate": 7500, "audio": 192, "limit": 15_000_000},
     {"slug": "zunari", "source": "zunari.mp4", "frame": "native"},
     {"slug": "brightday", "source": "brightday.mp4", "frame": "9:16"},
     {"slug": "hair-peps", "source": "hair peps.mp4", "frame": "9:16"},
@@ -45,7 +51,7 @@ MEDIA = [
 
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
 X264 = ["-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-pix_fmt", "yuv420p"]
-AUDIO = ["-c:a", "aac", "-b:a", "128k", "-ac", "2"]
+AUDIO = ["-c:a", "aac", "-b:a", "128k", "-ac", "2"]  # a later -b:a overrides this one
 
 
 def even(x: float) -> int:
@@ -92,8 +98,12 @@ def select(media: list, only) -> list:
     return [m for m in media if m["slug"] in only]
 
 
-def oversized(paths: list) -> list:
-    return [p for p in paths if Path(p).stat().st_size >= SIZE_LIMIT]
+def size_limit(item: dict) -> int:
+    return item.get("limit", SIZE_LIMIT)
+
+
+def oversized(paths: list, limit: int = SIZE_LIMIT) -> list:
+    return [p for p in paths if Path(p).stat().st_size >= limit]
 
 
 def probe(path: Path) -> dict:
@@ -121,10 +131,10 @@ def probe(path: Path) -> dict:
     }
 
 
-def encode(src: Path, dst: Path, vf: str) -> None:
+def encode(src: Path, dst: Path, vf: str, crf: int = 23, maxrate: int = 1800, audio: int = 128) -> None:
     subprocess.run(FFMPEG + ["-i", str(src), "-vf", vf] + X264
-                   + ["-crf", "23", "-maxrate", "1800k", "-bufsize", "3600k"]
-                   + AUDIO + ["-movflags", "+faststart", str(dst)], check=True)
+                   + ["-crf", str(crf), "-maxrate", f"{maxrate}k", "-bufsize", f"{2 * maxrate}k"]
+                   + AUDIO + ["-b:a", f"{audio}k", "-movflags", "+faststart", str(dst)], check=True)
 
 
 def encode_two_pass(src: Path, dst: Path, vf: str, kbps: int) -> None:
@@ -134,8 +144,8 @@ def encode_two_pass(src: Path, dst: Path, vf: str, kbps: int) -> None:
         subprocess.run(FFMPEG + common + ["-pass", "2"] + AUDIO + ["-movflags", "+faststart", str(dst)], check=True)
 
 
-def poster(video: Path, out: Path) -> None:
-    subprocess.run(FFMPEG + ["-ss", "1.0", "-i", str(video), "-frames:v", "1", "-q:v", "3", str(out)], check=True)
+def poster(video: Path, out: Path, at: float = 1.0) -> None:
+    subprocess.run(FFMPEG + ["-ss", str(at), "-i", str(video), "-frames:v", "1", "-q:v", "3", str(out)], check=True)
 
 
 def main(argv=None) -> int:
@@ -144,23 +154,22 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     VIDEO_DIR.mkdir(parents=True, exist_ok=True)
     POSTER_DIR.mkdir(parents=True, exist_ok=True)
-    outputs = []
+    too_big = []
     for m in select(MEDIA, args.only):
         src, dst = RAW / m["source"], VIDEO_DIR / f"{m['slug']}.mp4"
         info = probe(src)
         geom = geometry(info["width"], info["height"], m["frame"])
         vf = video_filter(geom)
-        encode(src, dst, vf)
-        if oversized([dst]):
+        encode(src, dst, vf, **{k: m[k] for k in ("crf", "maxrate", "audio") if k in m})
+        if "limit" not in m and oversized([dst]):  # two-pass aims at the usual 8 MB
             encode_two_pass(src, dst, vf, two_pass_kbps(info["duration"]))
-        poster(dst, POSTER_DIR / f"{m['slug']}.jpg")
+        poster(dst, POSTER_DIR / f"{m['slug']}.jpg", m.get("poster", 1.0))
         w, h = geom["size"]
         print(f"{m['slug']}  {w}x{h}  {dst.stat().st_size / 1_000_000:.2f} MB", flush=True)
-        outputs.append(dst)
+        too_big += [(p, size_limit(m)) for p in oversized([dst], size_limit(m))]
     subprocess.run(FFMPEG + ["-i", str(PHOTO_SRC), "-q:v", "2", str(PHOTO_OUT)], check=True)
-    too_big = oversized(outputs)
-    for p in too_big:
-        print(f"TOO BIG (8 MB or more): {p.relative_to(ROOT)}", file=sys.stderr)
+    for p, limit in too_big:
+        print(f"TOO BIG ({limit // 1_000_000} MB or more): {p.relative_to(ROOT)}", file=sys.stderr)
     return 1 if too_big else 0
 
 

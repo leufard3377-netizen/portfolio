@@ -76,24 +76,33 @@
             <a class="btn btn--outline" href="#contact"><span class="btn__fill" aria-hidden="true"></span><span class="btn__label">Contact</span><span class="btn__label btn__label--invert" aria-hidden="true">Contact</span></a>
           </div>
         </div>
-        <div class="hero__media">
-          <img class="hero__photo" src="assets/img/photo.jpg" alt="Portrait of Leufard Vallega" width="448" height="575" fetchpriority="high">
+        <div class="hero__media card card--wide">
+          <a class="card__media" href="assets/video/showreel.mp4" data-title="Showreel" data-videos="assets/video/showreel.mp4"
+             data-w="1920" data-h="1080" aria-label="Play Showreel video">
+            <img class="card__poster" src="assets/img/posters/showreel.jpg" alt="Still from the Showreel video"
+                 width="1920" height="1080" fetchpriority="high">
+            <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+            <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play showreel</span>
+          </a>
         </div>
       </div>
     </section>
 
     <section class="section about" id="about">
-      <div class="container">
-        <h2 class="section__title reveal">Your Vision, Creatively Brought to Life</h2>
-        <p class="about__body reveal">I'm Ford, an AI video editor. I turn ideas into short-form videos — UGC ads, reels, VSLs and trailers — built to grab attention and keep it.</p>
-        <h3 class="label reveal">Services</h3>
-        <ul class="services">
-          <li class="services__item">AI UGC Ads</li>
-          <li class="services__item">Social Reels</li>
-          <li class="services__item">Captioned Shorts</li>
-          <li class="services__item">3D Animation VSLs</li>
-          <li class="services__item">AI Trailers</li>
-        </ul>
+      <div class="about__inner container">
+        <div class="about__text">
+          <h2 class="section__title reveal">Your Vision, Creatively Brought to Life</h2>
+          <p class="about__body reveal">I'm Ford, an AI video editor. I turn ideas into short-form videos — UGC ads, reels, VSLs and trailers — built to grab attention and keep it.</p>
+          <h3 class="label reveal">Services</h3>
+          <ul class="services">
+            <li class="services__item">AI UGC Ads</li>
+            <li class="services__item">Social Reels</li>
+            <li class="services__item">Captioned Shorts</li>
+            <li class="services__item">3D Animation VSLs</li>
+            <li class="services__item">AI Trailers</li>
+          </ul>
+        </div>
+        <img class="about__photo reveal" src="assets/img/photo.jpg" alt="Portrait of Leufard Vallega" width="448" height="575" loading="lazy" decoding="async">
       </div>
     </section>
 
