@@ -47,9 +47,10 @@ http://localhost:8000/?motion=on. `?motion=off` does the opposite.
    group. Change the slug in every path, the title, the description, the `aria-label`, the
    poster's `alt`, and `data-w`/`data-h` plus the poster's `width`/`height` to the size the
    script printed. For several videos on one card, list them all in `data-videos`, separated
-   by spaces, as the Real Estate Reel card does.
+   by spaces, as the Real Estate Reel card does. The description always says what AI made.
 5. Tell the tests: add the slug and its size to `EXPECTED_SIZES` in `tests/test_media.py` (in the
-   same order as `MEDIA`), and the card to `GROUPS` in `tests/test_site.py`.
+   same order as `MEDIA`), and the card to `GROUPS` in `tests/test_site.py`. When nothing in the video
+   is AI-made, add its title to `NO_AI_FOOTAGE` there too.
 6. Run the tests (below).
 
 ## Replace the showreel

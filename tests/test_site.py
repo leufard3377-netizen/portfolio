@@ -11,20 +11,21 @@ PAGES = ("index.html", "how-i-work.html")
 GROUPS = [
     ("UGC Ads", [
         ("Zunari", "AI-generated UGC ad for a fresh orange juice brand.", ["zunari"]),
-        ("Brightday", "Morning-routine UGC ad.", ["brightday"]),
-        ("Hair Peps", "Creator-style UGC ad for a hair care product.", ["hair-peps"]),
-        ("Aurelle", "UGC ad for the Aurelle product diffuser.", ["aurelle"])]),
+        ("Brightday", "AI-generated UGC ad about a morning routine.", ["brightday"]),
+        ("Hair Peps", "Hair care UGC ad with an AI-made presenter.", ["hair-peps"]),
+        ("Aurelle", "AI-generated UGC ad for the Aurelle diffuser.", ["aurelle"])]),
     ("Social Reels", [
-        ("Real Estate Reel", "Property showcase reels.", ["real-estate-1", "real-estate-2", "real-estate-3"]),
-        ("Salmon Recipe", "One-pan, 35-minute cooking reel.", ["salmon-recipe"]),
-        ("WashWeb", "Car detailing reel with bold captions.", ["washweb"])]),
+        ("Real Estate Reel", "Property showcase reels of an AI-made house.", ["real-estate-1", "real-estate-2", "real-estate-3"]),
+        ("Salmon Recipe", "One-pan, 35-minute cooking reel with AI-made footage.", ["salmon-recipe"]),
+        ("WashWeb", "Car detailing reel: real footage mixed with AI shots.", ["washweb"])]),
     ("Captioned Shorts", [
-        ("Motivational Reel", "Psychology-driven edit with dynamic captions.", ["motivational-reel"]),
-        ("Podcast Clips", "Podcast highlights cut for vertical scrolling.", ["podcast-clips"])]),
+        ("Motivational Reel", "Psychology-driven edit of AI-made clips with dynamic captions.", ["motivational-reel"]),
+        ("Podcast Clips", "Podcast-style clip with an AI-made host and b-roll.", ["podcast-clips"])]),
     ("Animation & Trailers", [
         ("Eureka App", "3D animated video sales letter for a rewards app.", ["eureka-app"]),
         ("Anime Trailer", "Cinematic AI trailer using camera control and Omni reference.", ["anime-trailer"])]),
 ]
+NO_AI_FOOTAGE = ["Eureka App"]  # every other card has to say that AI made something in it
 ABOUT_LINK = "See how I work: what one reel cost, what failed and how it was fixed."
 COPY = [
     "Leufard Vallega", "AI Video Editor", "Short-form videos that stop the scroll.", "tell a story", "sell", "connect",
@@ -122,6 +123,12 @@ class SiteTest(unittest.TestCase):
                 self.assertEqual([t.text() for t in find_all(a, cls="card__tag")], ["3 videos"] if len(slugs) > 1 else [])
                 self.assertEqual(find_all(li, "h4", cls="card__title")[0].text(), title)
                 self.assertEqual(find_all(li, "p", cls="card__desc")[0].text(), desc)
+
+    def test_cards_say_what_ai_made(self):
+        """Ford's rule: a video with AI-made footage always says so."""
+        silent = [find_all(li, "h4")[0].text() for li in find_all(self.doc, "li", cls="card")
+                  if not re.search(r"\bAI\b", find_all(li, "p", cls="card__desc")[0].text())]
+        self.assertCountEqual(silent, NO_AI_FOOTAGE)
 
     def test_showreel_is_in_the_hero(self):
         """The first video on the page: a visitor meets it before the About text and the cards."""
