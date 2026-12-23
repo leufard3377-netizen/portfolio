@@ -6,7 +6,8 @@
   let current = null;
   // python -m http.server sends no Cache-Control, so the browser may reuse an old copy of the
   // site's files for minutes after they change. run() fetches these fresh into the cache first.
-  const FRESH = ['/index.html', '/index.html?motion=on', '/index.html?motion=off', '/css/style.css', '/js/main.js'];
+  const FRESH = ['/css/style.css', '/js/main.js'].concat(
+    ...['/index.html', '/how-i-work.html'].map(p => [p, p + '?motion=on', p + '?motion=off']));
 
   const show = v => (v && v.nodeType === 1)
     ? '<' + v.tagName.toLowerCase() + (v.className ? '.' + String(v.className).trim().split(/\s+/).join('.') : '') + '>'
@@ -18,10 +19,10 @@
     async run() {
       await Promise.all(FRESH.map(u => fetch(u, { cache: 'reload' })));
       const out = document.getElementById('results');
-      const grep = new URLSearchParams(location.search).get('grep') || '';
+      const grep = new RegExp(new URLSearchParams(location.search).get('grep') || '');
       const write = line => { out.textContent += line + '\n'; };
       let passed = 0, failed = 0;
-      for (const t of tests.filter(x => x.name.includes(grep))) {
+      for (const t of tests.filter(x => grep.test(x.name))) {
         try {
           await t.fn();
           passed += 1;
@@ -78,7 +79,7 @@
       await T.wait(50);
     },
 
-    openSite({ width = 1280, height = 800, motion = 'on', strip = null } = {}) {
+    openSite({ page = 'index.html', width = 1280, height = 800, motion = 'on', strip = null } = {}) {
       if (current) current.remove();
       const frame = document.createElement('iframe');
       frame.title = 'site under test';
@@ -86,15 +87,21 @@
       current = frame;
       const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
       frame.src = strip
-        ? '/tests/browser/stripped.html?strip=' + strip + '&motion=' + motion
-        : '/index.html?motion=' + motion;
+        ? '/tests/browser/stripped.html?page=' + page + '&strip=' + strip + '&motion=' + motion
+        : '/' + page + '?motion=' + motion;
       document.body.appendChild(frame);
+      // The preview writes the page into a document that is already "complete", so readyState says
+      // nothing about the new page's stylesheet: ask for the sheet itself.
+      const written = doc => doc.getElementById('main') && doc.readyState === 'complete'
+        && [...doc.querySelectorAll('link[href^="css/"]')].every(link => link.sheet);
       const ready = strip
-        ? loaded.then(() => T.waitFor(() => frame.contentDocument.getElementById('main')
-            && frame.contentDocument.readyState === 'complete', 10000, 'stripped page ready'))
+        ? loaded.then(() => T.waitFor(() => written(frame.contentDocument), 10000, 'stripped page ready'))
         : loaded;
       return ready
         .then(() => T.frames(frame.contentWindow, 2))
+        // When that sheet comes after the first drawing, the page fades from its plain look into its
+        // starting state: wait for the end of that too.
+        .then(() => strip && Promise.all(frame.contentDocument.getAnimations().map(a => a.finished.catch(() => {}))))
         .then(() => ({ win: frame.contentWindow, doc: frame.contentDocument, frame }));
     },
   };

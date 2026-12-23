@@ -15,8 +15,12 @@
   const bar = $('.progress__bar');
   const indicator = $('.nav__indicator');
   const links = $$('.nav__link');
-  const sections = links.map(a => $(a.getAttribute('href')));
+  // The part of this page that a link leads to. A link to another page has none (null), so
+  // scrolling never activates it.
+  const sections = links.map(a => document.getElementById(a.getAttribute('href').replace('#', '')));
   const contactIndex = links.findIndex(a => a.getAttribute('href') === '#contact');
+  // The link marked as this page is active while no part is, and it stays marked. The home page has none.
+  const pageIndex = links.findIndex(a => a.getAttribute('aria-current') === 'page');
   let queued = false;
 
   function update() {
@@ -24,11 +28,12 @@
     const y = window.scrollY, vh = window.innerHeight, h = root.scrollHeight;
     bar.style.transform = 'scaleX(' + y / Math.max(1, h - vh) + ')';
     nav.classList.toggle('is-scrolled', y > 40);
-    let active = 0;
-    sections.forEach((s, i) => { if (s.getBoundingClientRect().top <= vh * 0.4) active = i; });
+    let active = Math.max(0, pageIndex);
+    sections.forEach((s, i) => { if (s && s.getBoundingClientRect().top <= vh * 0.4) active = i; });
     if (y + vh >= h - 2) active = contactIndex;
     links.forEach((a, i) => {
       a.classList.toggle('is-active', i === active);
+      if (i === pageIndex) return;
       if (i === active) a.setAttribute('aria-current', 'true');
       else a.removeAttribute('aria-current');
     });
@@ -76,7 +81,7 @@
       entries.forEach(entry => {
         if (!entry.isIntersecting) return;
         const el = entry.target;
-        if (el.classList.contains('card')) {
+        if (el.matches('.card, .pair')) {
           const grid = el.parentElement;
           const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
           el.style.setProperty('--delay', (Array.prototype.indexOf.call(grid.children, el) % columns) * 80 + 'ms');
@@ -90,7 +95,7 @@
     $$('.reveal, .services').forEach(el => io.observe(el));
   }
 
-  /* ---------- Hero intro and rotating phrase ---------- */
+  /* ---------- Hero intro and rotating phrase (home page) ---------- */
   const hero = $('.hero');
   const phrases = $$('.rotator__item');
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -107,7 +112,7 @@
     swapTimer = setTimeout(swap, 2500);
   }
 
-  if (MOTION) {
+  if (hero && MOTION) {
     // Start once Inter is ready (at most 800 ms), one frame later, so the font swap happens while
     // the text is still hidden. The intro takes 1300 ms; the first phrase then holds 2500 ms.
     Promise.race([document.fonts.ready, wait(800)])
@@ -122,7 +127,7 @@
       clearTimeout(swapTimer);
       if (document.visibilityState === 'visible' && hero.classList.contains('is-loaded')) swapTimer = setTimeout(swap, 2500);
     });
-  } else {
+  } else if (hero) {
     hero.classList.add('is-loaded');
   }
 
@@ -247,10 +252,11 @@
     }
   }
 
+  // Everything with data-videos opens the lightbox: the cards, and the reel tile of How I Work.
   // The second click of a double-click on a card lands on the lightbox the first one opened: the
   // rest of that click sequence must not close it, pause the video or turn it fullscreen.
   let openingClicks = false;
-  cardLinks.forEach(a => a.addEventListener('click', e => {
+  $$('[data-videos]').forEach(a => a.addEventListener('click', e => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // new tab, download…
     e.preventDefault();
     open(a);

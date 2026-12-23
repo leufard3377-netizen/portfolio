@@ -79,6 +79,17 @@ T.test('no-JS: where the nav fits one row the bar stays 64px', async () => {
   T.near(mid('.nav__link[href="#work"]'), mid('.nav__brand'), 2, 'brand and links share one row');
   T.near($(doc, '.nav').getBoundingClientRect().height, 64, 0.5, 'bar height');
 });
+// tests/ is published with the site, so the preview must not show a page from another address there.
+T.test('stripped preview: writes only pages of this folder', async () => {
+  const frame = document.createElement('iframe');
+  frame.src = '/tests/browser/stripped.html?strip=main&page=' + encodeURIComponent('//' + location.host + '/index.html');
+  const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  document.body.appendChild(frame);
+  await loaded; await T.wait(1000);
+  const title = frame.contentDocument.title;
+  frame.remove();
+  T.eq(title, 'Portfolio without scripts', 'the empty preview stays');
+});
 T.test('nav: backdrop fades in after 40px of scrolling', async () => {
   const { win, doc } = await T.openSite();
   const nav = $(doc, '.nav'), backdrop = () => win.getComputedStyle(nav, '::before').opacity;
@@ -118,6 +129,13 @@ T.test('nav: active link and underline follow the section in view', async () => 
   T.assert(ind.classList.contains('is-ready') && op(win, ind) === '1', 'underline shown');
   T.near(mtx(win, ind).e, link.offsetLeft, 1, 'underline x');
   T.near(mtx(win, ind).a, link.offsetWidth / 100, 0.02, 'underline width');
+});
+// So low that the first section starts below the line where a section becomes active.
+T.test('nav: in a very low window the script still runs and Home is active', async () => {
+  const { win, doc } = await T.openSite({ height: 120 });
+  T.assert($(doc, '#home').getBoundingClientRect().top > win.innerHeight * 0.4, 'Home starts below the line');
+  T.eq(win.__lv, true, 'main.js ran');
+  T.eq($$(doc, '.nav__link.is-active').map(a => a.textContent), ['Home'], 'active link');
 });
 T.test('nav: Contact is active at the bottom of a tall window', async () => {
   const { win, doc } = await T.openSite({ height: 1200 });
@@ -166,9 +184,7 @@ T.test('contact: underline draws from the left when the heading enters', async (
 });
 // Print / Save as PDF must include every section, scrolled to or not: the page's print rules,
 // applied on screen, take a fresh page to its final state.
-T.test('print: sections not yet scrolled to still print', async () => {
-  const { win, doc } = await T.openSite();
-  T.eq(op(win, $(doc, '.contact__cta')), '0', 'hidden on screen before scrolling');
+const applyPrintRules = doc => {
   const print = [...doc.styleSheets]
     .flatMap(s => { try { return [...s.cssRules]; } catch (e) { return []; } }) // cross-origin font CSS
     .filter(r => r.media && r.media.mediaText === 'print');
@@ -176,6 +192,11 @@ T.test('print: sections not yet scrolled to still print', async () => {
   const style = doc.createElement('style');
   style.textContent = print.map(r => [...r.cssRules].map(x => x.cssText).join('\n')).join('\n');
   doc.head.appendChild(style);
+};
+T.test('print: sections not yet scrolled to still print', async () => {
+  const { win, doc } = await T.openSite();
+  T.eq(op(win, $(doc, '.contact__cta')), '0', 'hidden on screen before scrolling');
+  applyPrintRules(doc);
   for (const el of $$(doc, '.reveal, .services__item')) {
     T.eq(op(win, el), '1', 'shown: ' + el.className);
     T.eq(win.getComputedStyle(el).transform, 'none', 'in place: ' + el.className);
@@ -512,4 +533,209 @@ T.test('cards: Ctrl-click falls through to the MP4 link', async () => {
   card(doc, 'Zunari').dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
   T.eq(preventedByUs, false, 'default left alone');
   T.assert(lb(doc).hidden, 'lightbox stays closed');
+});
+
+/* ---------- How I Work page ---------- */
+const HOW = { page: 'how-i-work.html' };
+const PLAYERS = 8; // the reel tile, four clips, three openings
+const box = el => el.getBoundingClientRect();
+const players = doc => $$(doc, '[data-videos]');
+const player = (doc, file) => players(doc).find(a => a.getAttribute('href') === 'assets/video/' + file);
+const menuLink = (doc, text) => $$(doc, '.nav__link').find(a => a.textContent === text);
+
+// main.js is added by hand, so that the test also hears errors that come later (the home page's intro
+// starts up to 800 ms after the script).
+T.test('how: the script runs to its end, and no error follows', async () => {
+  const { win, doc } = await T.openSite({ ...HOW, strip: 'main' });
+  const errors = [];
+  win.addEventListener('error', e => errors.push(e.message));
+  win.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+  const s = doc.createElement('script'); s.src = '/js/main.js';
+  const loaded = new Promise(resolve => { s.onload = resolve; });
+  doc.body.appendChild(s);
+  await loaded; await T.wait(1200);
+  T.eq(errors, [], 'errors');
+  T.eq(win.__lv, true, 'main.js ran');
+});
+T.test('how: the menu marks this page, Contact at the bottom, then this page again', async () => {
+  const { win, doc } = await T.openSite(HOW);
+  const line = $(doc, '.nav__indicator');
+  const marked = async (text, contact, at) => {
+    const a = menuLink(doc, text);
+    T.eq($$(doc, '.nav__link.is-active').map(x => x.textContent), [text], at);
+    T.eq($$(doc, '.nav__link').map(x => x.getAttribute('aria-current')), [null, null, null, 'page', contact], at + ', aria-current');
+    await T.wait(800);
+    T.near(mtx(win, line).e, a.offsetLeft, 1, at + ', underline x');
+    T.near(mtx(win, line).a, a.offsetWidth / 100, 0.02, at + ', underline width');
+  };
+  await marked('How I Work', null, 'at the top');
+  await T.scrollToY(win, doc.documentElement.scrollHeight);
+  await marked('Contact', 'true', 'at the bottom');
+  await T.scrollToY(win, 0);
+  await marked('How I Work', null, 'back at the top');
+});
+T.test('how: the sheet has 12 columns, 6 on a phone, and fits the first screen of a laptop', async () => {
+  for (const [width, columns] of [[1440, 12], [768, 12], [767, 6], [390, 6], [320, 6]]) {
+    const { win, doc } = await T.openSite({ ...HOW, width, height: 900, motion: 'off' });
+    const sheet = $(doc, '.sheet');
+    T.eq(win.getComputedStyle(sheet).gridTemplateColumns.split(' ').length, columns, width + 'px, columns');
+    if (width === 1440) T.assert(box(sheet).bottom <= 900, 'the sheet ends at ' + box(sheet).bottom);
+  }
+});
+T.test('how: the sign on the reel tile stays inside the tile', async () => {
+  for (const width of [1440, 1168, 1167, 1024, 768, 767, 390, 320]) {
+    const { win, doc } = await T.openSite({ ...HOW, width, motion: 'off' });
+    const tile = box($(doc, '.sheet__item--reel')), sign = box($(doc, '.sheet__play'));
+    T.assert(sign.width > 0 && sign.left >= tile.left && sign.right <= tile.right && sign.bottom <= tile.bottom,
+      width + 'px: sign ' + sign.width.toFixed(1) + ' wide, tile ' + tile.width.toFixed(1));
+    if (width >= 1168) T.assert(win.getComputedStyle($(doc, '.sheet__word')).display !== 'none', width + 'px: the word shows');
+  }
+});
+T.test('how: no sideways scroll', async () => {
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    const { doc } = await T.openSite({ ...HOW, width, motion: 'off' });
+    T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, width + 'px');
+  }
+});
+T.test('how: text stands beside its media, and above it below 1024px', async () => {
+  for (const width of [1440, 1024, 1023, 390]) {
+    const { doc } = await T.openSite({ ...HOW, width, motion: 'off' });
+    const splits = $$(doc, '.split');
+    T.eq(splits.length, 4, 'text and media pairs');
+    for (const s of splits) {
+      const text = box(s.firstElementChild), media = box(s.lastElementChild);
+      const at = width + 'px, ' + $(s, 'h2').textContent + ': ';
+      if (width >= 1024) T.assert(text.right <= media.left && text.top < media.bottom && media.top < text.bottom, at + 'side by side');
+      else T.assert(text.bottom <= media.top, at + 'text first');
+    }
+  }
+});
+T.test('how: every player opens its own video', async () => {
+  const { win, doc } = await T.openSite(HOW);
+  T.eq(players(doc).length, PLAYERS, 'players');
+  for (const a of players(doc)) {
+    a.click();
+    T.assert(isOpen(doc) && lbv(doc).getAttribute('src') === a.getAttribute('href'), a.dataset.title);
+    T.eq($(doc, '.lightbox__count').hidden, true, 'one video: ' + a.dataset.title);
+    key(win, doc, 'Escape');
+    await T.waitFor(() => lb(doc).hidden, 1000, 'closed: ' + a.dataset.title);
+    T.eq(doc.activeElement, a, 'focus back: ' + a.dataset.title);
+  }
+});
+T.test('how: the failed pool clip plays', async () => {
+  const { doc } = await T.openSite(HOW);
+  player(doc, 'pool-failed.mp4').click();
+  T.assert(isOpen(doc), 'open');
+  lbv(doc).muted = true; // a scripted click is no user gesture
+  await lbv(doc).play();
+  await T.waitFor(() => lbv(doc).currentTime > 0.3, 8000, 'playing');
+  T.eq([lbv(doc).videoWidth, lbv(doc).videoHeight], [480, 854], 'frame');
+});
+T.test('how: a clip plays in place under the pointer', async () => {
+  const { win, doc } = await T.openSite(HOW);
+  const a = player(doc, 'pool-failed.mp4'), v = $(a, '.card__video'), on = () => a.closest('.card').classList.contains('is-previewing');
+  enter(win, a);
+  await T.waitFor(on, 3000, 'previewing');
+  T.assert(v.getAttribute('src') === 'assets/video/pool-failed.mp4' && v.muted && !v.paused, 'its own clip, muted');
+  leave(win, a);
+  T.assert(!on() && v.paused, 'stopped');
+});
+T.test('how: the reel tile has no preview, and the pointer on it raises no error', async () => {
+  const { win, doc } = await T.openSite(HOW);
+  T.eq(win.__lv, true, 'main.js ran');
+  const errors = [], tile = $(doc, '.sheet__item--reel');
+  win.addEventListener('error', e => errors.push(e.message));
+  enter(win, tile); await T.wait(300); leave(win, tile); await T.wait(50);
+  T.eq(errors, [], 'script errors');
+  T.eq($$(doc, 'video[src]').length, 0, 'nothing loads');
+});
+T.test('how: pairs and openings in one row follow each other by 80 ms', async () => {
+  let win, doc;
+  const delays = async s => {
+    const list = $(doc, s);
+    for (const li of list.children) {
+      await T.scrollToY(win, docY(win, li) - 100);
+      await T.waitFor(() => li.classList.contains('is-visible'), 1500, s + ' shown');
+    }
+    return [...list.children].map(li => li.style.getPropertyValue('--delay'));
+  };
+  ({ win, doc } = await T.openSite(HOW));
+  T.eq(await delays('.pairs'), ['0ms', '80ms', '160ms'], 'pairs, three in a row');
+  T.eq(await delays('.covers'), ['0ms', '80ms', '160ms'], 'openings');
+  ({ win, doc } = await T.openSite({ ...HOW, width: 390 }));
+  T.eq(await delays('.pairs'), ['0ms', '0ms', '0ms'], 'pairs, one below the other');
+});
+T.test('how: the first section never waits for the script', async () => {
+  const { win, doc } = await T.openSite({ ...HOW, strip: 'main' });
+  T.assert(doc.documentElement.classList.contains('anim'), 'motion on, failsafe not fired yet');
+  for (const s of ['.how__title', '.how__lead', '.how__sheet', '.sheet', '.sheet__item--reel', '.split--price', '.price']) {
+    T.eq([op(win, $(doc, s)), win.getComputedStyle($(doc, s)).transform], ['1', 'none'], s);
+  }
+});
+const allShown = (win, doc) => {
+  const all = $$(doc, '.reveal');
+  T.assert(all.length > 10, all.length + ' parts that fade in');
+  for (const el of all) T.eq([op(win, el), win.getComputedStyle(el).transform], ['1', 'none'], 'shown: ' + el.className);
+};
+T.test('how: without main.js the failsafe shows the page', async () => {
+  const { win, doc } = await T.openSite({ ...HOW, strip: 'main' });
+  T.eq(op(win, $(doc, '.pair')), '0', 'hidden at first');
+  await T.wait(3300);
+  allShown(win, doc);
+});
+T.test('how: without scripts the page is complete and every player is a link to its MP4', async () => {
+  const { win, doc } = await T.openSite({ ...HOW, strip: 'scripts', width: 375 });
+  T.assert(!doc.documentElement.classList.contains('js'), 'no js class');
+  allShown(win, doc);
+  T.eq(players(doc).filter(a => /^assets\/video\/[a-z0-9-]+\.mp4$/.test(a.getAttribute('href'))).length, PLAYERS, 'MP4 links');
+  T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, 'no sideways scroll');
+});
+T.test('how: reduced motion shows everything and plays nothing by itself', async () => {
+  const { win, doc } = await T.openSite({ ...HOW, motion: 'off' });
+  T.eq(win.__lv, true, 'main.js ran');
+  allShown(win, doc);
+  enter(win, player(doc, 'pool-failed.mp4')); await T.wait(300);
+  T.eq($$(doc, 'video[src]').length, 0, 'no preview');
+});
+T.test('how: sections not yet scrolled to still print', async () => {
+  const { win, doc } = await T.openSite(HOW);
+  T.eq(op(win, $(doc, '.pair')), '0', 'hidden on screen before scrolling');
+  applyPrintRules(doc);
+  allShown(win, doc);
+});
+// A slow connection: the page stands, then its pictures arrive.
+T.test('how: nothing moves while the pictures load', async () => {
+  for (const width of [1280, 390]) {
+    const { win, doc } = await T.openSite({ ...HOW, width, strip: 'pictures', motion: 'off' });
+    await doc.fonts.ready;
+    const pictures = $$(doc, 'img');
+    const places = () => $$(doc, 'main *').map(el => { const b = box(el); return [b.left, b.top, b.width, b.height].map(Math.round).join(' '); });
+    T.assert(pictures.length > 45 && pictures.every(i => i.naturalWidth === 0), pictures.length + ' pictures, none here yet');
+    const before = places();
+    await Promise.all(pictures.map(i => new Promise(done => { i.onload = i.onerror = done; i.loading = 'eager'; i.src = i.dataset.src; })));
+    T.assert(pictures.every(i => i.naturalWidth > 0), 'all pictures here');
+    await T.frames(win, 2);
+    T.eq(places().filter((p, n) => p !== before[n]).length, 0, width + 'px, parts that moved');
+  }
+});
+T.test('how: the menu leads to the sections of the home page, below the bar', async () => {
+  for (const [text, id] of [['About', '#about'], ['Work', '#work']]) {
+    const { doc, frame } = await T.openSite(HOW);
+    const arrived = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+    menuLink(doc, text).click();
+    await arrived;
+    const win = frame.contentWindow;
+    T.eq(win.location.pathname + win.location.hash, '/index.html' + id, 'address');
+    await T.waitFor(() => Math.abs(box($(win.document, id)).top - 64) <= 2, 3000, text + ' starts right below the bar');
+  }
+});
+// The accent ring is part of the tile's look, so focus must not look like it.
+T.test('how: keyboard focus on the reel tile is not its ring', async () => {
+  const { win, doc } = await T.openSite(HOW);
+  const tile = $(doc, '.sheet__item--reel'), css = win.getComputedStyle(tile);
+  T.eq(css.outlineStyle, 'none', 'no outline without focus');
+  tile.focus({ focusVisible: true });
+  T.assert(tile.matches(':focus-visible'), 'focus shows (this window has to be in front)');
+  T.eq([css.outlineStyle, css.outlineColor], ['solid', 'rgb(17, 17, 17)'], 'outline');
+  T.assert(css.boxShadow.includes('rgb(37, 99, 235)'), 'ring stays: ' + css.boxShadow);
 });

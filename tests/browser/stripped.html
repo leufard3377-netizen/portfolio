@@ -5,14 +5,21 @@
   <title>Portfolio without scripts</title>
 </head>
 <body>
-  <!-- ?strip=scripts drops every script (the no-JS preview); ?strip=main drops only js/main.js.
+  <!-- ?strip=scripts drops every script (the no-JS preview); ?strip=main drops only js/main.js;
+       ?strip=pictures moves every picture's src to data-src, so that a test can let them arrive late.
+       ?page= picks the page, index.html without it.
        Fragment links resolve against / and leave this preview, so scroll instead. -->
   <script>
     (async function () {
-      const strip = new URLSearchParams(location.search).get('strip');
-      const html = await (await fetch('/index.html')).text();
+      const query = new URLSearchParams(location.search), strip = query.get('strip');
+      const page = query.get('page') || 'index.html';
+      // The folder is published with the site: never write a page from another address into this one.
+      if (!/^[\w-]+\.html$/.test(page)) throw new Error('not a page of this site: ' + page);
+      const html = await (await fetch('/' + page)).text();
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      doc.querySelectorAll(strip === 'main' ? 'script[src="js/main.js"]' : 'script').forEach(s => s.remove());
+      const drop = { scripts: 'script', main: 'script[src="js/main.js"]' }[strip];
+      if (drop) doc.querySelectorAll(drop).forEach(s => s.remove());
+      if (strip === 'pictures') doc.querySelectorAll('img').forEach(i => { i.dataset.src = i.getAttribute('src'); i.removeAttribute('src'); });
       const base = doc.createElement('base');
       base.setAttribute('href', '/');
       doc.head.insertBefore(base, doc.head.firstChild);

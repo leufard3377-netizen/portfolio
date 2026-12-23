@@ -584,6 +584,10 @@ html:not(.js) .nav::before { opacity: 1; }
   }
   .split--price { align-items: start; }
 }
+/* Below the full width of the page the tile gets narrower than the words, so the triangle stands alone. */
+@media (max-width: 1167px) {
+  .sheet__word { display: none; }
+}
 @media (max-width: 767px) {
   .how { padding-top: 32px; }
   .sheet {
@@ -595,7 +599,6 @@ html:not(.js) .nav::before { opacity: 1; }
     padding: 3px 8px;
     font-size: 11px;
   }
-  .sheet__word { display: none; }
   .split__frames,
   .covers { gap: 8px; }
   .note { font-size: 28px; }
