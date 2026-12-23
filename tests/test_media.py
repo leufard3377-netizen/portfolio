@@ -1,5 +1,6 @@
-import subprocess, sys, tempfile, unittest
+import contextlib, io, subprocess, sys, tempfile, unittest
 from pathlib import Path
+from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import prepare_media as pm
@@ -10,7 +11,37 @@ EXPECTED_SIZES = {
     "real-estate-1": (608, 1080), "real-estate-2": (608, 1080), "real-estate-3": (608, 1080),
     "salmon-recipe": (608, 1080), "washweb": (608, 1080), "motivational-reel": (608, 1080),
     "podcast-clips": (720, 912), "eureka-app": (608, 1080), "anime-trailer": (608, 1080),
+    "pool-failed": (480, 854), "pool-used": (480, 854), "driveway-failed": (608, 1080), "driveway-used": (608, 1080),
 }
+# AI clips of the How I Work page, straight from the generator: played without sound, and without a colour tag of their own.
+AI_CLIPS = {"pool-failed", "pool-used", "driveway-failed", "driveway-used"}
+RED = (200, 60, 60)
+
+def ffmpeg(*args):
+    subprocess.run(pm.FFMPEG + [str(a) for a in args], check=True)
+def colour_tags(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space,color_primaries,color_transfer",
+                          "-of", "default=noprint_wrappers=1:nokey=1", str(path)], capture_output=True, text=True, check=True).stdout
+    return out.split()
+def shown(path, x=0.5, matrix="bt709", colours="tv"):
+    """RGB in the middle row of the first frame, x of the width from the left, as a browser shows it:
+    it reads the site's videos as BT.709 and every JPG as full-range BT.601."""
+    if Path(path).suffix == ".jpg":
+        matrix, colours = "bt601", "pc"
+    vf = f"scale=in_color_matrix={matrix}:in_range={colours},format=rgb24,crop=2:2:(iw-2)*{x}:ih/2"
+    return tuple(subprocess.run(pm.FFMPEG + ["-i", str(path), "-frames:v", "1", "-vf", vf, "-f", "rawvideo", "-"],
+                                capture_output=True, check=True).stdout[:3])
+def off(got, want):
+    return max(abs(g - w) for g, w in zip(got, want))
+def red_then_blue(path):
+    ffmpeg("-f", "lavfi", "-i", "color=red:s=54x96:d=1", "-f", "lavfi", "-i", "color=blue:s=54x96:d=1",
+           "-filter_complex", "[0][1]concat", "-c:v", "libx264", path)
+def plain_clip(path, tagged):
+    """A short clip of plain RED, stored as BT.709 with its tags, or as BT.601 without any."""
+    matrix, tag = ("bt709", "bt709") if tagged else ("bt601", "unknown")
+    ffmpeg("-f", "lavfi", "-i", "color=0xC83C3C:s=96x170:d=0.3:r=30,format=rgb24", "-vf",
+           f"scale=out_color_matrix={matrix}:out_range=tv,format=yuv420p,setparams=colorspace={tag}:color_primaries={tag}:color_trc={tag}",
+           "-c:v", "libx264", path)
 
 class GeometryTest(unittest.TestCase):
     def test_even_rounds_to_nearest_even(self):
@@ -42,6 +73,134 @@ class RotationTest(unittest.TestCase):
             subprocess.run(pm.FFMPEG + ["-display_rotation", "90", "-i", str(flat), "-c", "copy", str(turned)], check=True)
             self.assertEqual([(i["width"], i["height"]) for i in map(pm.probe, (flat, turned))], [(64, 36), (36, 64)])
 
+class ColourTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = Path(folder.name)
+    def test_an_untagged_ai_clip_keeps_its_colours(self):
+        """Without a tag a player guesses, and shows this clip too bright (211, 73, 57)."""
+        src, out, plain = (self.dir / n for n in ("src.mp4", "out.mp4", "plain.mp4"))
+        plain_clip(src, tagged=False)
+        geom = {"crop": None, "size": (96, 170)}
+        pm.encode(src, out, pm.video_filter(geom, untagged=True))
+        self.assertEqual(colour_tags(out), ["bt709"] * 3)
+        self.assertLessEqual(off(shown(out), RED), 4, shown(out))
+        pm.encode(src, plain, pm.video_filter(geom))
+        self.assertGreater(off(shown(plain), RED), 8, "this clip cannot tell right from wrong")
+    def test_a_poster_shows_the_colours_of_its_clip(self):
+        """The poster and the preview swap places under the pointer."""
+        src, out = self.dir / "src.mp4", self.dir / "out.jpg"
+        plain_clip(src, tagged=True)
+        self.assertLessEqual(off(shown(src), RED), 4, shown(src))
+        pm.poster(src, out, 0.1)
+        self.assertLessEqual(off(shown(out), RED), 4, shown(out))
+    def test_a_still_shows_the_colours_of_its_source(self):
+        picture, untagged, tagged = (self.dir / n for n in ("p.png", "u.mp4", "t.mp4"))
+        ffmpeg("-f", "lavfi", "-i", "color=0xC83C3C:s=96x170,format=rgb24", "-frames:v", "1", picture)
+        plain_clip(untagged, tagged=False)
+        plain_clip(tagged, tagged=True)
+        for src in (picture, untagged, tagged):
+            out = self.dir / f"{src.stem}.jpg"
+            pm.still(src, out, (54, 96))
+            self.assertLessEqual(off(shown(out), RED), 4, (src.name, shown(out)))
+    def test_the_web_copies_of_the_ai_clips_carry_the_tags(self):
+        for slug in AI_CLIPS:
+            self.assertEqual(colour_tags(ROOT / "assets/video" / f"{slug}.mp4"), ["bt709"] * 3, slug)
+
+class SoundTest(unittest.TestCase):
+    def test_audio_0_leaves_the_sound_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d, "src.mp4"), Path(d, "out.mp4")
+            ffmpeg("-f", "lavfi", "-i", "color=black:s=96x170:d=0.3", "-f", "lavfi", "-i", "sine=d=0.3", "-c:v", "libx264", "-c:a", "aac", src)
+            self.assertEqual(pm.probe(src)["acodec"], "aac")
+            pm.encode(src, out, "scale=96:170", audio=0)
+            self.assertIsNone(pm.probe(out)["acodec"])
+            pm.encode(src, out, "scale=96:170")
+            self.assertEqual(pm.probe(out)["acodec"], "aac")
+
+class StillsTest(unittest.TestCase):
+    """The pictures of the How I Work page."""
+    def test_the_folder_holds_exactly_the_stills(self):
+        names = [s["out"] for s in pm.STILLS]
+        self.assertEqual(len(names), len(set(names)), "two stills with the same name")
+        self.assertEqual(sorted(p.name for p in (ROOT / "assets/img/how").glob("*")), sorted(f"{n}.jpg" for n in names))
+        for name in names:
+            info = pm.probe(ROOT / "assets/img/how" / f"{name}.jpg")
+            on_the_sheet = name == "reel" or name.startswith("piece-")
+            self.assertEqual((info["width"], info["height"]), (174, 310) if on_the_sheet else (540, 960), name)
+    def test_the_35_pieces_keep_the_order_they_were_made_in(self):
+        pieces = [(s["out"], s["source"]) for s in pm.STILLS if s["out"].startswith("piece-")]
+        self.assertEqual(pieces, [(f"piece-{n:02d}", f"how-i-work/piece-{n:02d}.{'png' if n <= 17 else 'mp4'}") for n in range(1, 36)])
+    def test_the_contact_sheet_stays_under_600_kb(self):
+        sheet = [p.stat().st_size for p in (ROOT / "assets/img/how").glob("*.jpg") if p.stem == "reel" or p.stem.startswith("piece-")]
+        self.assertEqual(len(sheet), 36)
+        self.assertLess(sum(sheet), 600_000)
+    def test_every_source_is_in_raw(self):
+        if not (ROOT / "raw").is_dir():
+            self.skipTest("no raw/ folder: it is git-ignored, so a fresh clone has none")
+        for s in pm.STILLS:
+            self.assertTrue((ROOT / "raw" / s["source"]).is_file(), s["source"])
+    def test_a_still_is_cut_not_squashed(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d, "wide.png"), Path(d, "out.jpg")
+            ffmpeg("-f", "lavfi", "-i", "color=red:s=400x100,drawbox=x=0:w=60:h=100:color=blue:t=fill,drawbox=x=340:w=60:h=100:color=blue:t=fill",
+                   "-frames:v", "1", src)
+            pm.still(src, out, (54, 96))
+            self.assertEqual((pm.probe(out)["width"], pm.probe(out)["height"]), (54, 96))
+            for x in (0, 1):  # squashed, the blue ends would still be in the picture
+                r, g, b = shown(out, x)
+                self.assertTrue(r > 200 and b < 60, (x, r, g, b))
+    def test_a_still_is_taken_at_its_second(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, first, later = Path(d, "src.mp4"), Path(d, "first.jpg"), Path(d, "later.jpg")
+            red_then_blue(src)
+            pm.still(src, first, (54, 96))
+            pm.still(src, later, (54, 96), at=1.5)
+            self.assertGreater(shown(first)[0], 200)
+            self.assertGreater(shown(later)[2], 200)
+
+class MainTest(unittest.TestCase):
+    """The tool as it is run, on a small project of its own."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = root = Path(folder.name)
+        (root / "raw").mkdir()
+        plain_clip(root / "raw/clip.mp4", tagged=True)
+        plain_clip(root / "raw/ai.mp4", tagged=False)
+        red_then_blue(root / "raw/turns.mp4")
+        ffmpeg("-f", "lavfi", "-i", "color=red:s=40x50", "-frames:v", "1", root / "raw/photo.png")
+        for name, value in {
+            "ROOT": root, "RAW": root / "raw", "VIDEO_DIR": root / "video", "POSTER_DIR": root / "posters", "HOW_DIR": root / "how",
+            "PHOTO_SRC": root / "raw/photo.png", "PHOTO_OUT": root / "photo.jpg",
+            "MEDIA": [{"slug": "clip", "source": "clip.mp4", "frame": "9:16", "poster": 0.1},
+                      {"slug": "ai", "source": "ai.mp4", "frame": "9:16", "poster": 0.1, "audio": 0, "untagged": True}],
+            "STILLS": [{"out": "still", "source": "turns.mp4", "size": (54, 96), "at": 1.5}],
+        }.items():
+            patch = mock.patch.object(pm, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+    def made(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pm.main(list(args)), 0)
+        return sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file() and "raw" not in p.parts)
+    def test_stills_makes_only_the_stills(self):
+        self.assertEqual(self.made("--stills"), ["how/still.jpg"])
+    def test_only_leaves_the_stills_alone(self):
+        self.assertEqual(self.made("--only", "clip"), ["photo.jpg", "posters/clip.jpg", "video/clip.mp4"])
+    def test_without_arguments_it_makes_everything(self):
+        self.assertEqual(self.made(), ["how/still.jpg", "photo.jpg", "posters/ai.jpg", "posters/clip.jpg", "video/ai.mp4", "video/clip.mp4"])
+    def test_the_settings_in_the_tables_reach_the_files(self):
+        self.made()
+        self.assertGreater(shown(self.root / "how/still.jpg")[2], 200, "the still is not from its second")
+        self.assertLessEqual(off(shown(self.root / "video/ai.mp4"), RED), 4, "the AI clip was not read as BT.601")
+    def test_only_and_stills_together_are_refused(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            pm.main(["--stills", "--only", "clip"])
+        self.assertIn("not allowed with", err.getvalue())
+
 class MappingTest(unittest.TestCase):
     def test_slugs_in_spec_order(self):
         self.assertEqual([m["slug"] for m in pm.MEDIA], list(EXPECTED_SIZES))
@@ -52,6 +211,9 @@ class MappingTest(unittest.TestCase):
             self.assertTrue((ROOT / "raw" / m["source"]).is_file(), m["source"])
     def test_only_the_showreel_zunari_and_podcast_keep_their_frame(self):
         self.assertEqual({m["slug"] for m in pm.MEDIA if m["frame"] == "native"}, {"showreel", "zunari", "podcast-clips"})
+    def test_only_the_ai_clips_lose_their_sound_and_get_colour_tags(self):
+        self.assertEqual({m["slug"] for m in pm.MEDIA if m.get("audio") == 0}, AI_CLIPS)
+        self.assertEqual({m["slug"] for m in pm.MEDIA if m.get("untagged")}, AI_CLIPS)
     def test_only_the_showreel_may_pass_8_mb(self):
         self.assertEqual({m["slug"]: pm.size_limit(m) for m in pm.MEDIA if pm.size_limit(m) != 8_000_000}, {"showreel": 15_000_000})
     def test_select(self):
@@ -77,7 +239,7 @@ class OutputTest(unittest.TestCase):
             self.assertLess(p.stat().st_size, limits[slug], slug)
             info = pm.probe(p)
             self.assertEqual((info["width"], info["height"]), size, slug)
-            self.assertEqual((info["vcodec"], info["acodec"]), ("h264", "aac"), slug)
+            self.assertEqual((info["vcodec"], info["acodec"]), ("h264", None if slug in AI_CLIPS else "aac"), slug)
     def test_videos_start_fast(self):
         for slug in EXPECTED_SIZES:
             head = (ROOT / "assets/video" / f"{slug}.mp4").read_bytes()[:2_000_000]
