@@ -825,17 +825,17 @@ T.test('rows: reflections', async () => {
     T.eq([m.width, m.height], [54, 26], 'size'); T.assert(rows[25] > 120 && rows[0] < 6, 'strong at the card, gone further away: ' + [rows[25], rows[0]].map(Math.round));
     T.assert(Math.abs(a.width - b.width) < 6 && a.top > b.top + b.height * 0.9 && a.top < b.bottom + 6 && a.height > b.height * 0.2, 'it lies under its card: ' + [b.bottom, a.top, a.height, b.width, a.width].map(Math.round));
   });
-  let asked = 0; const drawn = []; await T.wait(300);
-  for (const [on, name] of [[win, 'requestAnimationFrame'], [win.HTMLVideoElement.prototype, 'requestVideoFrameCallback']]) { const real = on[name]; on[name] = function (f) { asked++; return real.call(this, f); }; }
+  let asked = 0; const drawn = [], shown = []; await T.wait(300);
+  for (const [on, name] of [[win, 'requestAnimationFrame'], [win.HTMLVideoElement.prototype, 'requestVideoFrameCallback']]) { const real = on[name]; on[name] = function (f) { asked++; return real.call(this, (now, frame) => { if (frame) shown.push(frame.presentedFrames); f(now, frame); }); }; }
   const draw = win.CanvasRenderingContext2D.prototype.drawImage; win.CanvasRenderingContext2D.prototype.drawImage = function (...a) { if (a[0].tagName === 'VIDEO') drawn.push(a.slice(1, 5).map(Math.round)); return draw.apply(this, a); };
   await T.wait(300); T.eq(asked, 0, 'no frame is asked for while nothing plays');
   const c = cards[3], [m] = mirrors[3], still = print(m), like = (a, b) => { b = b.split(','); a = a.split(','); return a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length < 2; }; // Podcast Clips, a film of 720x912: its card shows the middle 513px
   point(win, media(c), 'pointerenter'); await T.waitFor(() => drawn.length > 3, 4000, 'it follows the film'); const first = print(m); await T.wait(700);
   T.assert(!like(first, still) && print(m) !== first, 'and changes with it');
   T.eq(drawn[3], [104, 666, 513, 246], 'the same part of the film that the card shows');
-  const in500 = async () => { const before = asked; await T.wait(500); return asked - before; }, once = await in500(); T.assert(once < 45, 'once for each frame: ' + once);
   for (let i = 0; i < 3; i++) { point(win, media(c), 'pointerleave'); point(win, media(c), 'pointerenter'); await T.wait(135); }
-  await T.waitFor(() => !film(c).paused, 2000, 'left and entered three times: it plays'); const again = await in500(); T.assert(again > 4 && again < once * 1.6, 'still in one loop: ' + [once, again]);
+  await T.waitFor(() => !film(c).paused, 2000, 'left and entered three times: it plays'); shown.length = 0;
+  await T.waitFor(() => shown.length > 8, 4000, 'the reflection follows again'); T.eq(new Set(shown).size, shown.length, 'every frame is drawn once, in one loop');
   point(win, media(c), 'pointerleave'); await T.wait(150); asked = 0; await T.wait(300);
   T.eq([asked, like(print(m), still)], [0, true], 'then the picture again, and rest');
 });
