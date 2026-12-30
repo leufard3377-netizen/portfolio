@@ -368,7 +368,7 @@ class MainTest(unittest.TestCase):
         for name, value in {
             "make_page": lambda: (root / "page-files").touch(),
             "ROOT": root, "RAW": root / "raw", "VIDEO_DIR": root / "video", "POSTER_DIR": root / "posters", "HOW_DIR": root / "how",
-            "PHOTO_SRC": root / "raw/photo.png", "PHOTO_OUT": root / "photo.jpg",
+            "PHOTO_SRC": root / "raw/photo.png",
             "MEDIA": [{"slug": "clip", "source": "clip.mp4", "frame": "9:16", "poster": 0.1},
                       {"slug": "ai", "source": "ai.mp4", "frame": "9:16", "poster": 0.1, "audio": 0, "untagged": True}],
             "STILLS": [{"out": "still", "source": "turns.mp4", "size": (54, 96), "at": 1.5}],
@@ -383,9 +383,9 @@ class MainTest(unittest.TestCase):
     def test_stills_makes_only_the_stills(self):
         self.assertEqual(self.made("--stills"), ["how/still.jpg"])
     def test_only_leaves_the_stills_alone(self):
-        self.assertEqual(self.made("--only", "clip"), ["photo.jpg", "posters/clip.jpg", "video/clip.mp4"])
+        self.assertEqual(self.made("--only", "clip"), ["posters/clip.jpg", "video/clip.mp4"])
     def test_without_arguments_it_makes_everything(self):
-        self.assertEqual(self.made(), ["how/still.jpg", "page-files", "photo.jpg", "posters/ai.jpg", "posters/clip.jpg", "video/ai.mp4", "video/clip.mp4"])
+        self.assertEqual(self.made(), ["how/still.jpg", "page-files", "posters/ai.jpg", "posters/clip.jpg", "video/ai.mp4", "video/clip.mp4"])
     def test_the_settings_in_the_tables_reach_the_files(self):
         self.made()
         self.assertGreater(shown(self.root / "how/still.jpg")[2], 200, "the still is not from its second")
@@ -466,6 +466,3 @@ class OutputTest(unittest.TestCase):
         for slug, size in EXPECTED_SIZES.items():
             info = pm.probe(ROOT / "assets/img/posters" / f"{slug}.jpg")
             self.assertEqual((info["width"], info["height"]), size, slug)
-    def test_photo(self):
-        info = pm.probe(ROOT / "assets/img/photo.jpg")
-        self.assertEqual((info["width"], info["height"]), (448, 575))

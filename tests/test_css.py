@@ -1,10 +1,13 @@
-import re, unittest
+import re, sys, unittest
 from collections import namedtuple
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+from test_media import HORIZON
 Rule = namedtuple("Rule", "media selectors decls")
 ANIM = re.compile(r"^(html)?\.anim\b")
 HOVER = "(hover: hover) and (pointer: fine)"
+SWIPE = "(max-width: 1199px)"
 COLOUR = re.compile(r"#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color|color-mix)a?\(|\b(?:white|black|red|green|blue|gray|grey|navy|silver|gold|orange|pink|purple|yellow|cyan|magenta)\b", re.I)
 
 def parse_css(text: str) -> list:
@@ -50,8 +53,8 @@ class CssTest(unittest.TestCase):
         return found[-1]
 
     def test_tokens(self):
-        want = {"--ease": "cubic-bezier(0.2, 0.7, 0.2, 1)", "--dur-fast": "400ms", "--dur": "600ms", "--dur-slow": "700ms",
-                "--dur-swap": "500ms", "--dur-press": "150ms", "--ink": "#05070b", "--white": "#f4f7fc", "--silver": "#c3ccd9",
+        want = {"--ease": "cubic-bezier(0.2, 0.7, 0.2, 1)", "--dur-fast": "400ms", "--dur": "600ms",
+                "--dur-press": "150ms", "--ink": "#05070b", "--white": "#f4f7fc", "--silver": "#c3ccd9",
                 "--steel": "#7f8ca0", "--ice": "#8fb0ff", "--blue": "#2f6bff"}
         for name, v in want.items():
             self.assertEqual(self.value(":root", name).lower(), v, name)
@@ -128,8 +131,7 @@ class CssTest(unittest.TestCase):
                     self.assertRegex(s, ANIM, s)
 
     def test_content_is_never_hidden_without_js(self):
-        allowed = ("card__video", "card__pill", "rotator__item", "nav__indicator", "btn__arrow", "btn__label--invert",
-                   "nav__menu", "lightbox", "::before", "::after")
+        allowed = ("card__video", "card__pill", "nav__indicator", "nav__menu", "lightbox", "::before", "::after")
         for r, v in self.decls("opacity"):
             if v.strip() == "0":
                 for s in r.selectors:
@@ -154,15 +156,25 @@ class CssTest(unittest.TestCase):
         self.assertEqual([self.value(".label", p) for p in ("font-size", "font-weight", "text-transform", "letter-spacing", "color")],
                          ["12px", "600", "uppercase", "0.15em", "var(--steel)"])
         self.assertEqual((self.value(".card__desc", "font-size"), self.value(".card__desc", "color")), ("14px", "var(--steel)"))
-        self.assertEqual(self.value(".hero__tagline", "font-size"), "20px")
 
     def test_layout(self):
         self.assertEqual(self.value("html", "scroll-padding-top"), "64px")
         self.assertEqual(self.value(".container", "max-width"), "var(--max)")
-        self.assertEqual(self.value(".grid", "grid-template-columns"), "1fr")
-        self.assertEqual(self.value(".grid", "grid-template-columns", "(min-width: 600px)"), "repeat(2, minmax(0, 1fr))")
-        self.assertEqual(self.value(".grid", "grid-template-columns", "(min-width: 1024px)"), "repeat(4, minmax(0, 1fr))")
         self.assertEqual(self.value(".card__media", "aspect-ratio"), "9 / 16")
+
+    def test_rows(self):
+        """From 1200px every row shows all its cards side by side; below that each group is a row to swipe."""
+        self.assertEqual(self.value(".row__wall", "display"), "flex")
+        self.assertEqual([self.value(".row__wall", p, SWIPE) for p in ("overflow-x", "scroll-snap-type")], ["auto", "x mandatory"])
+        self.assertEqual(self.value(".row", "--w", SWIPE), "clamp(210px, 60vw, 280px)")
+        self.assertEqual(self.value(".row .card", "scroll-snap-align", SWIPE), "center")
+        self.assertEqual([r.media for r, _ in self.decls("scroll-snap-type")] + [r.media for r, v in self.decls("overflow-x") if v == "auto"], [SWIPE] * 2, "nowhere else")
+
+    def test_the_line_lies_on_the_picture(self):
+        """The blue line of a row stands on the line of its landscape: the picture is moved up by the share where that line lies in it."""
+        self.assertEqual(float(self.value(".row__back", "--horizon")), HORIZON)
+        self.assertIn("var(--horizon)", self.value(".row__land", "top"))
+        self.assertIn("0.50625", self.value(".row__back", "--land"), "972 / 1920, the shape of row.webp")
 
     def test_focus_is_visible(self):
         focus = [r for r in self.rules if any(":focus-visible" in s for s in r.selectors)]

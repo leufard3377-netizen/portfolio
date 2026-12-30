@@ -93,7 +93,9 @@
 
     // motion: the choice in the address, null for none. scene: false leaves the first screen standing
     // still although Effects are on, so that a test of something else does not wait for the 3D scene.
-    openSite({ page = 'index.html', width = 1280, height = 800, motion = 'on', scene = false, hash = '', strip = null } = {}) {
+    // unseen: the browser has none of the page's files yet. What an earlier test has loaded comes from its
+    // memory without waiting for anything, so this address has more slashes; the server ignores them.
+    openSite({ page = 'index.html', width = 1280, height = 800, motion = 'on', scene = false, hash = '', strip = null, unseen = false } = {}) {
       if (current) current.remove();
       const frame = document.createElement('iframe');
       frame.title = 'site under test';
@@ -102,7 +104,7 @@
       const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
       frame.src = strip
         ? '/tests/browser/stripped.html?page=' + page + '&strip=' + strip + '&' + query(motion, scene) + hash
-        : address(page, motion, scene) + hash;
+        : (unseen ? location.origin + '/'.repeat(1 + Date.now() % 90) : '') + address(page, motion, scene) + hash;
       document.body.appendChild(frame);
       // The preview writes the page into a document that is already "complete", so readyState says
       // nothing about the new page's stylesheet: ask for the sheet itself.

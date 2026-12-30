@@ -2,7 +2,7 @@
 
 Usage: python tools/prepare_media.py [--only SLUG ... | --stills | --posters | --page]
 
---only makes the named videos and the photo, --stills only the pictures of the How I Work page,
+--only makes the named videos, --stills only the pictures of the How I Work page,
 --posters only the posters (from the web videos), --page only the card pictures, the silent loops of the
 first screen, the cut-out portrait and the font. Portrait and font need OpenCV and fontTools.
 
@@ -31,7 +31,6 @@ LOOP_DIR = VIDEO_DIR / "loops"
 PORTRAIT_OUT = ROOT / "assets" / "img" / "portrait.webp"
 FONT_DIR = ROOT / "assets" / "font"
 PHOTO_SRC = RAW / "Leufard Vallega.png"
-PHOTO_OUT = ROOT / "assets" / "img" / "photo.jpg"
 
 MAX_HEIGHT = 1080
 SIZE_LIMIT = 8_000_000
@@ -364,7 +363,6 @@ def main(argv=None) -> int:
         w, h = geom["size"]
         print(f"{m['slug']}  {w}x{h}  {dst.stat().st_size / 1_000_000:.2f} MB", flush=True)
         too_big += [(p, size_limit(m)) for p in oversized([dst], size_limit(m))]
-    subprocess.run(FFMPEG + ["-i", str(PHOTO_SRC), "-q:v", "2", str(PHOTO_OUT)], check=True)
     for p, limit in too_big:
         print(f"TOO BIG ({limit // 1_000_000} MB or more): {p.relative_to(ROOT)}", file=sys.stderr)
     return 1 if too_big else 0

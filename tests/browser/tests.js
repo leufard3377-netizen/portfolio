@@ -18,7 +18,8 @@ const addMain = (doc, onload) => new Promise(resolve => {
   doc.body.appendChild(s);
 });
 const theSwitch = doc => $(doc, '.nav__menu .switch');
-const SHOWN = '.reveal, .hero__label, .hero__tagline, .hero__actions, .hero__media';
+const SHOWN = '.reveal, .hero__name, .hero__text, .hero__stage, .hero__foot';
+const screens = doc => $$(doc, '.hero__screens .card__media');
 
 T.test('classes: js and anim are set when motion is on', async () => {
   const { win, doc } = await T.openSite();
@@ -37,7 +38,6 @@ T.test('failsafe: without main.js the page shows fully after 3 s', async () => {
   const c = doc.documentElement.classList;
   T.assert(!c.contains('js') && !c.contains('anim'), 'classes removed');
   for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
-  for (const el of $$(doc, '.hero__word-inner')) T.eq(win.getComputedStyle(el).transform, 'none', 'name shown');
 });
 T.test('failsafe: dropping anim reveals everything, and only the switch sets it again', async () => {
   const { win, doc } = await T.openSite();
@@ -106,7 +106,7 @@ T.test('effects: turned on, nothing in view disappears', async () => {
   T.eq(heading.classList.contains('is-visible'), false, 'not revealed by scrolling');
   theSwitch(doc).click(); await T.wait(700);
   T.eq([op(win, heading), box(heading).top < win.innerHeight], ['1', true], 'the heading at the lower edge');
-  T.eq(op(win, $(doc, '.contact__cta')), '0', 'what lies further down waits');
+  await T.waitFor(() => op(win, $(doc, '.contact__cta')) === '0', 1000, 'what lies further down waits');
   localStorage.removeItem('lv-effects');
 });
 T.test('effects: turned off, a running preview stops', async () => {
@@ -138,7 +138,7 @@ T.test('effects: the switch keeps the place', async () => {
   doc.head.appendChild(style);
   for (const [where, y] of [['Contact', () => docY(win, $(doc, '#contact')) - 64], ['the end', () => 1e6], ['the middle of Work', () => docY(win, $(doc, '#work')) + 500]]) {
     await T.scrollToY(win, y());
-    const mark = where === 'the middle of Work' ? $$(doc, '#work .grid')[0] : $(doc, '#contact');
+    const mark = where === 'the middle of Work' ? $$(doc, '#work .row')[0] : $(doc, '#contact');
     const before = box(mark).top;
     for (const to of ['off', 'on']) {
       theSwitch(doc).click(); await T.frames(win, 2);
@@ -163,21 +163,23 @@ T.test('failsafe: main.js that throws during setup still lets the page show', as
   await T.wait(3300);
   T.assert(!doc.documentElement.classList.contains('anim'), 'anim removed by the failsafe');
   for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
-  for (const el of $$(doc, '.hero__word-inner')) T.eq(win.getComputedStyle(el).transform, 'none', 'name shown');
 });
-T.test('no-JS: complete page, MP4 links, nav links in a row on phones', async () => {
-  const { win, doc } = await T.openSite({ strip: 'scripts', width: 375 });
-  const root = doc.documentElement;
-  T.assert(!root.classList.contains('js'), 'no js class');
-  const links = $$(doc, '.card__media');
-  const cards = $$(doc, '.card');
-  T.assert(cards.length > 0 && links.length === cards.length, 'an MP4 link on each of the ' + cards.length + ' cards');
-  for (const a of links) T.assert(/^assets\/video\/[a-z0-9-]+\.mp4$/.test(a.getAttribute('href')), 'mp4 href');
-  for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
-  T.eq(win.getComputedStyle($(doc, '.nav__toggle')).display, 'none', 'no hamburger');
-  T.eq([theSwitch(doc), $(doc, '.contact__copy')].map(b => win.getComputedStyle(b).display), ['none', 'none'], 'no button that needs the script');
-  T.assert($(doc, '.nav__link[href="#contact"]').getBoundingClientRect().width > 0, 'links shown');
-  T.eq(root.scrollWidth, root.clientWidth, 'no horizontal overflow');
+T.test('no-JS: complete page', async () => {
+  for (const width of [390, 1280]) {
+    const { win, doc } = await T.openSite({ strip: 'scripts', width }), root = doc.documentElement, at = width + 'px: ';
+    const shown = el => win.getComputedStyle(el).display !== 'none';
+    T.assert(!root.classList.contains('js'), 'no js class');
+    const links = $$(doc, '.card__media');
+    T.eq(links.length, 20, at + 'links');
+    for (const a of links) T.assert(/^assets\/video\/[a-z0-9-]+\.mp4$/.test(a.getAttribute('href')), at + 'a link to its film');
+    const missing = (await Promise.all(links.map(async a => (await fetch('/' + a.getAttribute('href'), { method: 'HEAD' })).ok ? null : a.href))).filter(Boolean);
+    T.eq(missing, [], at + 'films that are not there');
+    for (const img of $$(doc, 'main img').filter(i => width < 1200 || !i.matches('.row__group + .row__group .row__land'))) T.assert(shown(img) && box(img).width > 20, at + 'shown: ' + img.getAttribute('src'));
+    for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', at + 'visible: ' + el.className);
+    for (const s of ['.switch', '.contact__copy', '.hero__play', '.row__arrows', '.nav__toggle']) T.assert($$(doc, s).length && !$$(doc, s).some(shown), at + s + ' needs the script');
+    T.assert(box($(doc, '.nav__link[href="#contact"]')).width > 0, at + 'the menu is shown');
+    T.eq(root.scrollWidth, root.clientWidth, at + 'no sideways scroll');
+  }
 });
 // Without JS (or when the 3 s failsafe fires) the phone bar wraps into two rows: brand, then links.
 T.test('no-JS: on a phone the two-row nav bar has room above the brand', async () => {
@@ -309,25 +311,16 @@ T.test('reveal: elements reveal once and stay revealed', async () => {
   T.assert(h.classList.contains('is-visible'), 'still revealed');
 });
 T.test('reveal: cards in one row are staggered 80 ms per column', async () => {
-  let { win, doc } = await T.openSite({ width: 1280 });
-  let grid = $$(doc, '.grid')[1];
-  await T.scrollToY(win, docY(win, grid) - 100);
-  await T.waitFor(() => [...grid.children].every(c => c.classList.contains('is-visible')), 1500, '4-up revealed');
-  T.eq([...grid.children].map(c => c.style.getPropertyValue('--delay')), ['0ms', '80ms', '160ms', '240ms'], '4 columns');
-  ({ win, doc } = await T.openSite({ width: 700 }));
-  grid = $$(doc, '.grid')[1];
-  await T.scrollToY(win, docY(win, grid) - 100);
-  await T.waitFor(() => grid.children[1].classList.contains('is-visible'), 1500, 'row 1');
-  await T.scrollToY(win, docY(win, grid.children[2]) - 100);
-  await T.waitFor(() => grid.children[3].classList.contains('is-visible'), 1500, 'row 2');
-  T.eq([...grid.children].map(c => c.style.getPropertyValue('--delay')), ['0ms', '80ms', '0ms', '80ms'], '2 columns');
-});
-T.test('services fade in one after another, 120 ms apart', async () => {
-  const { win, doc } = await T.openSite();
-  const ul = $(doc, '.services');
-  await T.scrollToY(win, docY(win, ul) - 300);
-  await T.waitFor(() => ul.classList.contains('is-visible'), 1500, 'visible');
-  T.eq($$(doc, '.services__item').map(li => li.style.getPropertyValue('--delay')), ['0ms', '120ms', '240ms', '360ms'], 'delays');
+  const delays = async (width, n, group) => {
+    const { win, doc } = await T.openSite({ width }), row = $$(doc, '.row')[n], cards = $$(group ? $$(row, '.row__group')[group] : row, '.card');
+    await T.scrollToY(win, docY(win, cards[0]) - 100);
+    await T.waitFor(() => cards.every(c => c.classList.contains('is-visible')), 1500, width + 'px, row ' + n + ' revealed');
+    return cards.map(c => c.style.getPropertyValue('--delay'));
+  };
+  T.eq(await delays(1280, 1), ['0ms', '80ms', '160ms', '240ms'], 'one group');
+  T.eq(await delays(1280, 2), ['0ms', '80ms', '160ms', '240ms'], 'counted over both groups of the third row');
+  T.eq(await delays(700, 2, 1), ['0ms', '80ms'], 'a row to swipe: counted from its own first card');
+  T.eq(await delays(700, 0), ['0ms', '80ms', '160ms', '240ms', '320ms', '400ms'], 'the whole group, also what stands outside the window');
 });
 
 /* ---------- Contact ---------- */
@@ -378,6 +371,7 @@ T.test('contact: every text stands above the bright line', async () => {
   const rows = [...Array(540).keys()].map(y => lum(x.getImageData(0, y, 1, 1).data)), line = rows.indexOf(Math.max(...rows)) / 540;
   for (const page of ['index.html', 'how-i-work.html']) for (const [width, height] of [...WIDE, ...TALL]) {
     const { win, doc } = await T.openSite({ page, width, height, motion: 'off' }), at = page + ' ' + width + 'x' + height;
+    win.dispatchEvent(new win.Event('beforeprint')); // loads the picture
     const b = box($(doc, '#contact')), css = win.getComputedStyle($(doc, '#contact')), scale = Math.max(b.width / 1920, b.height / 1080);
     T.assert(css.backgroundImage.includes('contact.webp') && css.backgroundSize === 'cover' && css.backgroundPosition === '50% 100%', at + ': the picture, ' + css.backgroundPosition);
     const y = b.bottom - (1 - line) * 1080 * scale, low = Math.max(...$$(doc, '#contact h2, #contact a, #contact button').map(el => box(el).bottom));
@@ -400,7 +394,7 @@ T.test('print: sections not yet scrolled to still print', async () => {
   const { win, doc } = await T.openSite();
   T.eq(op(win, $(doc, '.contact__cta')), '0', 'hidden on screen before scrolling');
   applyPrintRules(doc);
-  for (const el of $$(doc, '.reveal, .services__item')) {
+  for (const el of $$(doc, '.reveal')) {
     T.eq(op(win, el), '1', 'shown: ' + el.className);
     T.eq(win.getComputedStyle(el).transform, 'none', 'in place: ' + el.className);
   }
@@ -411,10 +405,25 @@ T.test('print: dark text on white', async () => {
     applyPrintRules(doc);
     T.eq(win.getComputedStyle(doc.body).backgroundColor, 'rgb(255, 255, 255)', 'the paper');
     T.eq(win.getComputedStyle($(doc, '#contact')).backgroundImage, 'none', 'no night picture behind text');
-    const weak = $$(doc, 'h1, h2, h3, h4, p, a, li, figcaption, th, td').filter(el => el.textContent.trim() && !el.closest('.lightbox, .btn, .skip-link'))
+    const weak = $$(doc, 'h1, h2, h3, h4, p, a, li, figcaption, th, td').filter(el => el.textContent.trim() && !el.closest('.lightbox, .skip-link'))
       .filter(el => contrast(nums(win.getComputedStyle(el).color), [255, 255, 255]) < 4.5).map(el => el.textContent.trim().slice(0, 30));
     T.eq(weak, [], page + ', texts under 4.5:1');
+    if (page === 'index.html') {
+      for (const span of $$(doc, '.hero__name span')) T.assert(contrast(nums(win.getComputedStyle(span).color), [255, 255, 255]) > 4.5 && win.getComputedStyle(span).backgroundImage === 'none', 'the name is ink on paper');
+      T.eq([win.getComputedStyle($(doc, '.hero__view')).backgroundImage, ...['.hero__land', '.row__back'].map(s => win.getComputedStyle($(doc, s)).display)], ['none', 'none', 'none'], 'no landscape behind text');
+      T.eq(win.getComputedStyle($(doc, '.row__wall')).flexWrap, 'wrap', 'no card outside the paper');
+    }
   }
+});
+T.test('print: whole cards, and nothing on top of them', async () => {
+  const { win, doc } = await T.openSite({ width: 718, height: 1040 }); // an A4 sheet with its margins
+  applyPrintRules(doc);
+  const css = (s, name) => win.getComputedStyle($(doc, s))[name], cards = $$($$(doc, '.row')[0], '.card').map(box);
+  T.eq(cards.map(b => cards.filter(o => Math.abs(o.top - b.top) < 1).length), [3, 3, 3, 3, 3, 3], 'three beside each other');
+  T.assert(cards.every(b => b.left >= 0 && b.right <= 718), 'on the paper');
+  T.eq(css('.row .card', 'breakInside'), 'avoid', 'no card is cut by the end of a page');
+  T.eq(css('.row__head', 'breakAfter'), 'avoid', 'and no title stands alone at the end of one');
+  T.eq(['.skip-link', '.contact__copy', '.hero__play', '.about__line'].map(s => css(s, 'display')), ['none', 'none', 'none', 'none'], 'nothing that only works on a screen');
 });
 T.test('phone menu: opens, and closes on a link tap, a second tap and Esc', async () => {
   const { win, doc } = await T.openSite({ width: 375 });
@@ -468,82 +477,227 @@ T.test('resizing to desktop with the phone menu open resets it and realigns the 
   T.near(mtx(win, ind).e, link.offsetLeft, 1, 'underline x');
   T.near(mtx(win, ind).a, link.offsetWidth / 100, 0.02, 'underline width');
 });
-const phrase = doc => $(doc, '.rotator__item.is-active .accent').textContent;
-const loaded = doc => T.waitFor(() => $(doc, '.hero').classList.contains('is-loaded'), 1500, 'is-loaded');
-T.test('hero: starting states while main.js is held back', async () => {
-  const { win, doc } = await T.openSite({ strip: 'main' });
-  const label = $(doc, '.hero__label'), photo = $(doc, '.hero__media'), word = $(doc, '.hero__word-inner');
-  T.eq([op(win, label), op(win, photo)], ['0', '0'], 'hidden');
-  T.near(mtx(win, label).f, 16, 0.5, 'label 16px lower');
-  T.near(mtx(win, photo).a, 1.04, 0.001, 'photo at 1.04');
-  T.assert(mtx(win, word).f >= word.offsetHeight - 1, 'word below its mask');
+
+/* ---------- The first screen ---------- */
+const TALL_AT = (w, h) => w / h <= 1.25;
+const letters = el => { const r = el.ownerDocument.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+const gapOf = (a, b) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
+const pictureOf = async (win, el) => { await T.waitFor(() => el.complete && el.naturalWidth, 5000, 'picture'); return el; };
+T.test('first screen: everything fits', async () => {
+  const { win, doc, frame } = await T.openSite({ motion: 'off' });
+  for (const [w, h] of [...WIDE, ...TALL]) {
+    frame.style.width = w + 'px'; frame.style.height = h + 'px'; await T.frames(win, 2);
+    const at = w + 'x' + h + ': ', view = box($(doc, '.hero__view')), all = screens(doc).map(box), bar = box($(doc, '.nav')).bottom;
+    const texts = $$(doc, '.hero__name span, .hero__role, .hero__tag, .hero__facts li').map(letters), buttons = [...$$(doc, '.hero__cta .btn'), $(doc, '.hero__play')].map(box);
+    T.near(view.height, h, w === 360 ? 10 : 0.5, at + 'as high as the window'); T.eq(view.top, 0, at + 'it begins at the top');
+    all.forEach((b, i) => {
+      const is = at + 'screen ' + (i + 1) + ' ';
+      T.assert(b.left >= 0 && b.right <= w && b.top >= bar && b.bottom <= view.bottom, is + 'inside the window: ' + [b.left, b.right].map(Math.round));
+      T.assert(b.width >= 44, is + 'wide enough to tap: ' + b.width.toFixed(1));
+      texts.forEach((t, k) => T.assert(gapOf(b, t) >= 10, is + 'keeps away from text ' + k + ': ' + gapOf(b, t).toFixed(1)));
+      buttons.slice(0, 2).forEach(t => T.assert(gapOf(b, t) >= 10, is + 'keeps away from the buttons: ' + gapOf(b, t).toFixed(1)));
+      all.slice(i + 1).forEach((o, k) => T.assert(gapOf(b, o) >= 4, is + 'and ' + (i + k + 2) + ' stand apart: ' + gapOf(b, o).toFixed(1)));
+    });
+    const [work, contact, play] = buttons, reel = all[2], low = Math.max(...all.map(b => b.bottom));
+    T.assert(gapOf(play, work) >= 10 && gapOf(play, contact) >= 10, at + 'the play button keeps away from the buttons');
+    if (TALL_AT(w, h)) T.assert(play.top > reel.top && Math.abs(reel.bottom - play.bottom - 10) <= 3, at + 'the play button lies in the showreel: ' + (reel.bottom - play.bottom).toFixed(1));
+    else T.near(play.top - reel.bottom, 10, 1.5, at + 'the play button stands under the showreel');
+    T.near((play.left + play.right) / 2, (reel.left + reel.right) / 2, 1.5, at + 'in the middle of it');
+    const [first, second] = texts, order = [bar, box($(doc, '.hero__name')).top, box($(doc, '.hero__role')).top, box($(doc, '.hero__tag')).top, Math.min(...all.map(b => b.top)), low, work.top, box($(doc, '.hero__facts')).top, view.bottom];
+    T.assert(order.every((y, i) => !i || y >= order[i - 1] - 0.5), at + 'name, job, sentence, screens, buttons, facts: ' + order.map(Math.round));
+    T.eq(second.top > first.top + 10, w / h <= 0.8, at + 'the name in two lines');
+    T.assert(Math.min(first.left, second.left) >= 8 && Math.max(first.right, second.right) <= w - 8, at + 'the whole name');
+    T.assert([work, contact].every(b => b.height >= 44), at + 'buttons high enough for a thumb');
+    T.eq(doc.elementFromPoint((play.left + play.right) / 2, play.bottom + 4), $(doc, '.hero__play'), at + 'the play button feels a thumb 4px beside it');
+    T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, at + 'no sideways scroll');
+  }
 });
-T.test('hero: intro plays to its final state after load', async () => {
-  const { win, doc } = await T.openSite(); await loaded(doc); await T.wait(1500);
-  for (const s of ['.hero__label', '.hero__tagline', '.hero__actions', '.hero__media']) T.eq(op(win, $(doc, s)), '1', s);
-  T.near(mtx(win, $(doc, '.hero__label')).f, 0, 0.01, 'label in place');
-  T.near(mtx(win, $(doc, '.hero__media')).a, 1, 0.001, 'photo at 1');
-  for (const w of $$(doc, '.hero__word-inner')) T.near(mtx(win, w).f, 0, 0.01, 'word in place');
+// The name stands behind the mountains. Their picture is see-through above them, so its alpha says what they cover.
+T.test('first screen: the name stays readable', async () => {
+  for (const [w, h] of [...WIDE, ...TALL]) {
+    const { win, doc } = await T.openSite({ width: w, height: h, motion: 'off' }), land = await pictureOf(win, $(doc, '.hero__land'));
+    T.assert(land.currentSrc.endsWith(TALL_AT(w, h) ? 'tall.webp' : 'wide.webp'), w + 'x' + h + ': ' + land.currentSrc);
+    const b = box(land), css = win.getComputedStyle(land), [px, py] = css.objectPosition.split(' ').map(v => parseFloat(v) / 100), k = Math.max(b.width / land.naturalWidth, b.height / land.naturalHeight);
+    T.eq(css.objectFit, 'cover', 'object-fit');
+    const canvas = document.createElement('canvas'); canvas.width = b.width; canvas.height = b.height;
+    const x = canvas.getContext('2d', { willReadFrequently: true });
+    x.drawImage(land, (b.width - land.naturalWidth * k) * px, (b.height - land.naturalHeight * k) * py, land.naturalWidth * k, land.naturalHeight * k);
+    let all = 0, covered = 0;
+    for (const r of $$(doc, '.hero__name span').map(letters)) {
+      const d = x.getImageData(Math.round(r.left - b.left), Math.round(r.top - b.top + r.height * 0.12), Math.round(r.width), Math.round(r.height * 0.72)).data;
+      for (let i = 3; i < d.length; i += 4) { all++; covered += d[i] > 100; }
+    }
+    T.assert(covered / all <= 0.02, w + 'x' + h + ': the mountains cover ' + (covered / all * 100).toFixed(1) + ' % of the name');
+  }
 });
-T.test('hero: words 100 ms apart; label, tagline, buttons at 500/580/660 ms; photo at 100 ms', async () => {
-  const { win, doc } = await T.openSite(); await loaded(doc);
-  const d = el => win.getComputedStyle(el).transitionDelay.split(',')[0].trim();
-  T.eq($$(doc, '.hero__word-inner').map(d), ['0s', '0.1s'], 'words');
-  T.eq(['.hero__label', '.hero__tagline', '.hero__actions', '.hero__media'].map(s => d($(doc, s))), ['0.5s', '0.58s', '0.66s', '0.1s'], 'sequence');
+// Where the blue line runs: the brightest of 200 rows, as a share of the height.
+function lineIn(draw) {
+  const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d', { willReadFrequently: true }); draw(x);
+  const d = x.getImageData(0, 0, 200, 200).data, rows = Array.from({ length: 200 }, (_, y) => { let sum = 0; for (let i = y * 800; i < y * 800 + 800; i += 4) sum += (d[i] + d[i + 1] + d[i + 2]) * d[i + 3]; return sum; });
+  return rows.indexOf(Math.max(...rows)) / 200;
+}
+// Switched on, the 3D scene takes over from these pictures: they stand where it will show them.
+T.test('first screen: same places as the scene', async () => {
+  const { createScene, stage, places } = await import('/js/scene.js');
+  const { win, doc, frame } = await T.openSite({ motion: 'off' });
+  // Seen from the middle, a side screen looks as wide at one angle as at another: the angles are compared themselves.
+  T.eq($$(doc, '.hero__screens li').map(li => parseFloat(win.getComputedStyle(li).getPropertyValue('--r'))), places(2, { aspect: 1.6, tall: false, room: 0.45 }).map(p => p.ry || 0), 'their angles');
+  const canvas = document.createElement('canvas'), none = new Image(); canvas.style.cssText = 'position:fixed;left:0;top:0'; document.body.append(canvas);
+  const scene = createScene(canvas, screens(doc).map(a => ({ picture: none, video: null, ratio: a.dataset.title === 'Showreel' ? 16 / 9 : 9 / 16 })));
+  try {
+    for (const [w, h] of [...WIDE, [1920, 700], [2560, 1000]]) { // the last two are wider than the picture of the mountains
+      frame.style.width = w + 'px'; frame.style.height = canvas.style.height = h + 'px'; await T.frames(win, 2);
+      const wide = doc.documentElement.clientWidth, { feet, room } = stage(letters($(doc, '.hero__tag')).bottom, box($(doc, '.hero__cta')).top, wide, h, false);
+      canvas.style.width = wide + 'px'; // without the scroll bar
+      scene.resize(40000); scene.frame({ t: 0, dt: 9, progress: 0, mouse: [0, 0], front: 2, hover: -1, feet, room });
+      scene.boxes().forEach((b, i) => { const f = box(screens(doc)[i]); [['left', b.x], ['right', b.x + b.width], ['top', b.y], ['bottom', b.y + b.height]].forEach(([k, v]) => T.near(f[k], v, w / 140, w + 'x' + h + ', screen ' + (i + 1) + ' ' + k)); });
+      const line = lineIn(x => x.drawImage(canvas, 0, 0, 200, 200)), land = await pictureOf(win, $(doc, '.hero__land')), at = box(land), k = Math.max(at.width / 2160, at.height / 900);
+      const still = lineIn(x => x.drawImage(land, (at.width - 2160 * k) * 0.5 * 200 / wide, ((at.height - 900 * k) * parseFloat(win.getComputedStyle(land).objectPosition.split(' ')[1]) / 100 + at.top) * 200 / h, 2160 * k * 200 / wide, 900 * k * 200 / h));
+      T.near(still, line, 0.035, w + 'x' + h + ', the shore, as a share of the height');
+    }
+  } finally { scene.dispose(); canvas.remove(); }
 });
-T.test('rotator: stop the scroll → tell a story → sell → connect → wraps, every 2.5 s', async () => {
-  const { win, doc } = await T.openSite();
-  T.eq(phrase(doc), 'stop the scroll', 'first');
-  await T.waitFor(() => phrase(doc) === 'tell a story', 6000, 'second');
-  const t0 = performance.now();
-  await T.waitFor(() => phrase(doc) === 'sell', 4000, 'third');
-  T.near(performance.now() - t0, 2500, 300, 'interval');
-  await T.waitFor(() => phrase(doc) === 'connect', 4000, 'fourth');
-  await T.waitFor(() => phrase(doc) === 'stop the scroll', 4000, 'wraps');
+T.test('first screen: a low window', async () => {
+  const { win, doc } = await T.openSite({ width: 844, height: 390, motion: 'off' }), view = box($(doc, '.hero__view'));
+  T.eq([view.top, view.height], [0, 560], 'its top and height');
+  for (const el of $$(doc, '.hero__name, .hero__text, .hero__cta, .hero__play, .hero__facts, .hero__screens .card__media')) {
+    const b = box(el); T.assert(b.top >= 0 && b.bottom <= 560 && b.left >= 0 && b.right <= 844, 'whole: ' + el.className + ' ' + [b.left, b.top, b.right, b.bottom].map(Math.round));
+  }
+  T.assert(box($(doc, '#work')).top >= 560, 'the work begins below it'); T.assert(doc.documentElement.scrollHeight > 1000, 'the page scrolls');
 });
-T.test('rotator: the box keeps its width, and the old phrase leaves', async () => {
-  const { doc } = await T.openSite();
-  const box = $(doc, '.rotator'), w0 = box.getBoundingClientRect().width;
-  await T.waitFor(() => phrase(doc) === 'tell a story', 6000, 'swapped');
-  T.assert($$(doc, '.rotator__item')[0].classList.contains('is-leaving'), 'old phrase leaving');
-  await T.wait(600);
-  T.eq($$(doc, '.rotator__item.is-leaving').length, 0, 'leaving cleared after 500 ms');
-  T.near(box.getBoundingClientRect().width, w0, 0.5, 'width');
-});
-T.test('rotator: pauses while the tab is hidden', async () => {
-  const { win, doc } = await T.openSite();
-  await T.waitFor(() => phrase(doc) === 'tell a story', 6000, 'running');
-  const vis = v => { Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => v }); doc.dispatchEvent(new win.Event('visibilitychange')); };
-  vis('hidden'); await T.wait(3200);
-  T.eq(phrase(doc), 'tell a story', 'paused');
-  vis('visible');
-  await T.waitFor(() => phrase(doc) === 'sell', 3500, 'resumed');
-});
-// A page opened in a background tab turns visible before its intro (animation frames are paused
-// while hidden), so the visibility handler must not start a second rotation of its own.
-T.test('rotator: a page loaded hidden rotates once every 2.5 s after the intro', async () => {
-  const { win, doc } = await T.openSite({ strip: 'main' });
-  let state = 'hidden';
-  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => state });
-  await addMain(doc, () => { state = 'visible'; doc.dispatchEvent(new win.Event('visibilitychange')); });
-  await loaded(doc);
-  const t0 = performance.now(), swaps = [];
-  let last = phrase(doc);
-  await T.waitFor(() => {
-    const p = phrase(doc);
-    if (p !== last) { swaps.push(performance.now() - t0); last = p; }
-    return performance.now() - t0 > 6600;
-  }, 7000, 'watching');
-  T.eq(swaps.length, 2, 'swaps in 6.6 s (at ' + swaps.map(Math.round).join(', ') + ' ms)');
-  T.near(swaps[0], 3800, 300, 'first swap after the intro');
-  T.near(swaps[1] - swaps[0], 2500, 300, 'then every 2.5 s');
-});
-T.test('rotator: reduced motion shows "stop the scroll" only', async () => {
+T.test('first screen: opens its film', async () => {
   const { win, doc } = await T.openSite({ motion: 'off' });
-  T.assert($(doc, '.hero').classList.contains('is-loaded'), 'loaded at once');
-  await T.wait(3500);
-  T.eq(phrase(doc), 'stop the scroll', 'static');
-  T.eq($$(doc, '.rotator__item').filter(el => win.getComputedStyle(el).opacity !== '0').length, 1, 'one phrase visible');
+  for (const a of [...screens(doc), $(doc, '.hero__play')]) {
+    const title = a.dataset.title || 'Showreel', film = title === 'Showreel' ? 'assets/video/showreel.mp4' : card(doc, title).getAttribute('href');
+    a.click();
+    T.eq([isOpen(doc), lbv(doc).getAttribute('src'), lbv(doc).muted], [true, film, false], title + ': open, film, sound');
+    T.assert(named(doc).startsWith('Video: ' + title), named(doc));
+    key(win, doc, 'Escape'); await T.waitFor(() => lb(doc).hidden, 1000, 'closed');
+    T.eq(doc.activeElement, a, title + ': the focus comes back');
+  }
+});
+const paintOf = canvas => { const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data, rows = []; for (let y = 0; y < canvas.height; y++) { let a = 0; for (let x = 0; x < canvas.width; x++) a += d[(y * canvas.width + x) * 4 + 3]; rows.push(a / canvas.width); } return rows; };
+T.test('first screen: the floor mirrors the screens', async () => {
+  const { win, doc, frame } = await T.openSite({ motion: 'off' }), mirrors = () => $$(doc, '.hero__screens canvas');
+  await T.waitFor(() => mirrors().length === 6 && mirrors().every(c => Math.max(...paintOf(c)) > 0), 4000, 'six painted reflections');
+  for (const [i, c] of mirrors().entries()) {
+    const rows = paintOf(c), b = box(c), s = box(screens(doc)[i]);
+    T.assert(rows[rows.length - 1] > 120 && rows[0] < 6, 'screen ' + (i + 1) + ': strong at the screen, gone further away: ' + [rows[rows.length - 1], rows[0]].map(Math.round));
+    T.assert(b.top >= s.bottom - 12 && Math.abs(b.width - s.width) < 4, 'screen ' + (i + 1) + ': it lies under its screen');
+    T.eq([c.getAttribute('aria-hidden'), win.getComputedStyle(c).pointerEvents], ['true', 'none'], 'only to look at');
+  }
+  const play = box($(doc, '.hero__play')); T.eq(doc.elementFromPoint((play.left + play.right) / 2, play.top + 5), $(doc, '.hero__play'), 'the play button lies on top');
+  frame.style.width = '390px'; frame.style.height = '844px'; await T.frames(win, 2);
+  T.eq(mirrors().filter(c => box(c).height > 0).length, 0, 'none between the small pictures of a phone');
+});
+
+/* ---------- The rows ---------- */
+T.test('rows: all cards of a row side by side from 1200px, group titles above their first card', async () => {
+  const { win, doc, frame } = await T.openSite({ motion: 'off' });
+  win.dispatchEvent(new win.Event('beforeprint')); // loads the pictures of all rows
+  for (const width of [1200, 1366, 1440, 1920]) {
+    frame.style.width = width + 'px'; frame.style.height = '900px'; await T.frames(win, 2);
+    T.eq($$(doc, '.row').length, 3, 'rows');
+    $$(doc, '.row').forEach((row, r) => {
+      const at = width + 'px, row ' + (r + 1) + ': ', cards = $$(row, '.card__media').map(box), gaps = cards.slice(1).map((b, i) => b.left - cards[i].right);
+      T.eq(cards.length, [6, 4, 4][r], at + 'cards');
+      T.assert(cards.every(b => Math.abs(b.top - cards[0].top) < 0.5 && b.left >= 0 && b.right <= doc.documentElement.clientWidth), at + 'one line inside the window');
+      T.assert(Math.min(...gaps) >= 15 && Math.max(...gaps) - Math.min(...gaps) < 1, at + 'even gaps: ' + gaps.map(Math.round));
+      for (const group of $$(row, '.row__group')) {
+        const title = box($(group, '.row__title')), first = box($(group, '.card__media'));
+        T.near(title.left, first.left, 1, at + 'title and first card'); T.assert(title.bottom <= first.top - 10 && title.bottom >= first.top - 60, at + 'the title stands above it');
+        T.eq(win.getComputedStyle($(group, '.row__wall')).overflowX, 'visible', at + 'nothing to scroll');
+      }
+      T.eq($$(row, '.row__land').filter(l => box(l).width > 0).length, 1, at + 'one landscape');
+      const line = box($$(row, '.row__line').find(l => box(l).width > 0));
+      T.assert(line.left <= 0 && line.right >= doc.documentElement.clientWidth && line.top > cards[0].top && line.top < cards[0].bottom, at + 'the line runs behind them through the whole window');
+    });
+    T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, width + 'px, no sideways scroll');
+  }
+});
+T.test('rows: a swipe row below 1200px', async () => {
+  const { win, doc, frame } = await T.openSite({ motion: 'off' });
+  for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1199, 800]]) {
+    frame.style.width = width + 'px'; frame.style.height = height + 'px'; await T.frames(win, 2);
+    const walls = $$(doc, '.row__wall'); T.eq(walls.length, 4, 'one row for each group');
+    walls.forEach((wall, g) => {
+      const at = width + 'px, group ' + (g + 1) + ': ', cards = [...wall.children], mid = el => { const b = box(el); return (b.left + b.right) / 2; };
+      cards.forEach((c, i) => {
+        wall.scrollTo({ left: (box(cards[1]).left - box(cards[0]).left) * i + 18, behavior: 'instant' });
+        T.near(mid(c), mid(wall), 2, at + 'stop ' + (i + 1));
+      });
+      T.assert(box(cards[1]).left - box(cards[0]).right >= 8, at + 'the cards stand apart');
+      wall.scrollTo({ left: 0, behavior: 'instant' });
+    });
+    T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, width + 'px, the page does not move sideways');
+    T.eq(new Set($$(doc, '.row__group').map(g => Math.round(box(g).top))).size, 4, width + 'px, the groups stand below each other');
+  }
+});
+T.test('rows: a text ten times as long', async () => {
+  for (const width of [1280, 390]) {
+    const { win, doc } = await T.openSite({ width, motion: 'off' }), boxes = () => $$($$(doc, '.row')[0], '.card__media').map(el => { const b = box(el); return [b.left, b.top, b.width, b.height].map(Math.round); });
+    const before = boxes(), text = card(doc, 'Hair Peps').closest('.card').querySelector('.card__desc');
+    text.textContent = (text.textContent + ' ').repeat(10) + 'x'.repeat(80); await T.frames(win, 2);
+    T.eq(boxes(), before, width + 'px, cards of the row');
+    T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, width + 'px, no sideways scroll');
+  }
+});
+// The film of the first screen comes before pictures that nobody sees yet.
+const ONLY_IN_ROWS = /scene\/(row|contact)|thumbs\/((steam-brush|hair-peps|luneva|brightday|aurelle|salmon-recipe|eureka-app|betterblend|podcast-clips)-|.*-720)/;
+T.test('pictures: the first screen comes first', async () => {
+  const { win, doc } = await T.openSite({ width: 1440, height: 900, unseen: true });
+  const files = () => win.performance.getEntriesByType('resource'), third = $$(doc, '.row')[2];
+  const page = await T.waitFor(() => win.performance.getEntriesByType('navigation').find(e => e.loadEventEnd > 0), 1000, 'the record of the load event'), early = files().filter(e => e.startTime < page.loadEventStart);
+  T.eq(early.filter(e => ONLY_IN_ROWS.test(e.name)).map(e => e.name.split('/').pop()), [], 'pictures of the rows before the load event');
+  T.assert(early.some(e => /showreel-960/.test(e.name)) && early.length > 9, early.length + ' of ' + files().length + ' files before ' + Math.round(page.loadEventStart) + ' ms, those of the first screen among them');
+  const weight = page.encodedBodySize + early.reduce((n, e) => n + e.encodedBodySize, 0);
+  T.assert(weight > 300000 && weight <= 700000, 'until then: ' + Math.round(weight / 1000) + ' KB');
+  await T.waitFor(() => files().some(e => /thumbs\/steam-brush/.test(e.name)), 3000, 'the first row loads after that');
+  await T.wait(500);
+  T.eq(files().filter(e => /eureka-app|betterblend|podcast-clips/.test(e.name)).length, 0, 'the third row waits');
+  T.eq($$(doc, '.row, .contact').map(el => el.classList.contains('is-near')), [true, false, false, false], 'only what is one window away is marked');
+  await T.scrollToY(win, docY(win, third) - 1700);
+  await T.waitFor(() => $$(third, '.card__poster').every(i => i.complete && i.naturalWidth > 0), 5000, 'it loads one window before it comes');
+});
+T.test('pictures: whoever scrolls before the first screen has loaded gets them too', async () => {
+  let early = null;
+  for (let i = 0; i < 6 && !early; i++) { // the script runs before the load event; here that can be a matter of milliseconds
+    const opening = T.openSite({ unseen: true }), win = document.querySelector('iframe').contentWindow;
+    await T.waitFor(() => win.__lv, 5000, 'the script');
+    if (win.document.readyState !== 'complete') early = win; else await opening;
+  }
+  T.assert(early, 'caught before the load event');
+  const watched = [], real = early.IntersectionObserver.prototype.observe;
+  early.IntersectionObserver.prototype.observe = function (el) { watched.push(el.className.split(' ')[0]); real.call(this, el); };
+  early.dispatchEvent(new early.Event('scroll'));
+  T.eq(watched, ['row', 'row', 'row', 'contact'], 'watched from the first scroll on');
+});
+T.test('pictures: without main.js and in print', async () => {
+  const loaded = doc => $$(doc, '.row .card__poster, .row__group:first-child .row__land').every(i => i.getBoundingClientRect().width > 0);
+  let { win, doc } = await T.openSite({ strip: 'main' });
+  T.eq(loaded(doc), false, 'they wait for the script');
+  await T.waitFor(() => loaded(doc), 4000, 'after the failsafe they are there');
+  await T.scrollToY(win, docY(win, $$(doc, '.row')[2])); await T.waitFor(() => $$($$(doc, '.row')[2], 'img').every(i => i.naturalWidth > 0), 5000, 'and load');
+  ({ win, doc } = await T.openSite());
+  T.eq(loaded(doc), false, 'the third row waits');
+  win.dispatchEvent(new win.Event('beforeprint'));
+  T.eq(loaded(doc), true, 'for the printer all of them come');
+  const gates = [...$(doc, 'link[rel="stylesheet"]').sheet.cssRules].filter(r => r.media && /is-near/.test(r.cssText)).map(r => r.media.mediaText);
+  T.eq(gates, ['screen'], 'and the rule that holds them back is for screens only');
+});
+T.test('about: the portrait', async () => {
+  const { win, doc, frame } = await T.openSite({ motion: 'off' }), img = $(doc, '.about__portrait img');
+  img.scrollIntoView(); await pictureOf(win, img);
+  for (const width of [390, 768, 1280, 1920]) {
+    frame.style.width = width + 'px'; await T.frames(win, 2);
+    const b = box(img), frameBox = box($(doc, '.about__portrait')), line = box($(doc, '.about__line')), at = width + 'px: ';
+    T.near(b.width / b.height / (448 / 575), 1, 0.01, at + 'shape'); T.assert(b.width >= 180 && b.width <= 448, at + 'width ' + b.width);
+    T.assert(line.left <= frameBox.left + 1 && line.right >= frameBox.right - 1, at + 'the line goes from side to side');
+    const c = document.createElement('canvas'); c.width = 448; c.height = 575; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const alpha = share => x.getImageData(Math.round(447 * share), Math.round(((line.top + line.bottom) / 2 - b.top) / b.height * 574), 1, 1).data[3];
+    T.eq([0.01, 0.5, 0.99].map(alpha), [0, 255, 0], at + 'the line shows on both sides and runs behind him');
+  }
+  T.eq(doc.elementFromPoint(...(b => [(b.left + b.right) / 2, (b.top + b.bottom) / 2])(box($(doc, '.about__line')))), img, 'the picture lies on top');
 });
 // Until TikTok Sans arrives, a visitor sees Segoe UI stretched to the same widths. When the real font comes, the
 // menu and the first screen must not move, and further down no block may move by more than one line.
@@ -588,7 +742,7 @@ T.test('page: no request leaves the site', async () => {
     T.eq(all.filter(u => new URL(u).origin !== location.origin), [], page + ': from somewhere else');
   }
 });
-const card =(doc, title) => $$(doc, '.card__media').find(a => a.dataset.title === title);
+const card = (doc, title) => $$(doc, '#work .card__media').find(a => a.dataset.title === title);
 const lb = doc => $(doc, '#lightbox');
 const lbv = doc => $(doc, '.lightbox__video');
 const isOpen = doc => !lb(doc).hidden && lb(doc).classList.contains('is-open');
@@ -643,19 +797,9 @@ T.test('lightbox: a blue glow around the film, painted once', async () => {
   const [r, g, b, a] = nums(win.getComputedStyle($(doc, '.lightbox__backdrop')).backgroundColor);
   T.assert(a >= 0.9 && a < 1 && r + g + b < 30, 'the veil: ' + [r, g, b, a]);
 });
-T.test('showreel: on the first screen, whole, on a desktop and on a phone', async () => {
-  for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844], [375, 667]]) {
-    const { win, doc } = await T.openSite({ width, height, motion: 'off' });
-    const r = card(doc, 'Showreel').getBoundingClientRect(), at = width + 'x' + height + ': ';
-    T.assert(r.top >= $(doc, '.nav').getBoundingClientRect().bottom && r.bottom <= win.innerHeight, at + 'film at ' + Math.round(r.top) + '-' + Math.round(r.bottom));
-    T.near(r.width / r.height, 16 / 9, 0.02, at + 'uncropped 16:9');
-    T.eq(op(win, $(doc, '.hero .card__pill')), '1', at + 'Play button shown without hovering');
-    T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, at + 'no horizontal overflow');
-  }
-});
 T.test('showreel: plays with sound in the lightbox', async () => {
   const { win, doc } = await T.openSite();
-  card(doc, 'Showreel').click();
+  screens(doc)[2].click();
   T.assert(isOpen(doc) && lbv(doc).getAttribute('src').endsWith('assets/video/showreel.mp4'), 'open');
   T.eq(lbv(doc).muted, false, 'sound');
   // A scripted click is no user gesture, so some browsers refuse sound here: mute to prove the file plays.

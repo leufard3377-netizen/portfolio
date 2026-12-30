@@ -81,20 +81,26 @@
 
   /* ---------- Scroll reveal ---------- */
   // Marks what has come into view with Effects off too: only the styles behind .anim hide anything.
-  const reveals = $$('.reveal, .services');
+  const reveals = $$('.reveal');
+  const oneLine = window.matchMedia('(min-width: 1200px)'); // from here on a row shows all its cards side by side
   const io = new IntersectionObserver(entries => {
     entries.forEach(entry => { if (entry.isIntersecting) reveal(entry.target); });
   }, { threshold: 0.15, rootMargin: '0px 0px -10% 0px' });
-  function reveal(el) {
-    if (el.matches('.card, .pair')) {
-      const grid = el.parentElement;
-      const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-      el.style.setProperty('--delay', (Array.prototype.indexOf.call(grid.children, el) % columns) * 80 + 'ms');
-    } else if (el.classList.contains('services')) {
-      Array.from(el.children).forEach((li, i) => li.style.setProperty('--delay', i * 120 + 'ms'));
-    }
+  function show(el, place) {
+    if (place !== undefined) el.style.setProperty('--delay', place * 80 + 'ms');
     el.classList.add('is-visible');
     io.unobserve(el);
+  }
+  // Cards come one after the other. A row to swipe comes whole, with the cards outside the window.
+  function reveal(el) {
+    const wall = el.closest('.row__wall'), grid = el.matches('.card, .pair') && el.parentElement;
+    if (wall) {
+      const line = $$('.card', oneLine.matches ? wall.closest('.row') : wall);
+      $$('.card', wall).forEach(card => show(card, line.indexOf(card)));
+    } else if (grid) {
+      const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+      show(el, Array.prototype.indexOf.call(grid.children, el) % columns);
+    } else show(el);
   }
   reveals.forEach(el => io.observe(el));
 
@@ -106,7 +112,7 @@
   // Runs a change that may alter heights further up, then scrolls what the visitor reads back to its place.
   function keepPlace(change) {
     const top = el => el.getBoundingClientRect().top;
-    const here = window.scrollY > 0 && $$('main > section, .grid').filter(el => top(el) <= window.innerHeight * 0.4).pop();
+    const here = window.scrollY > 0 && $$('main > section, .row').filter(el => top(el) <= window.innerHeight * 0.4).pop();
     const before = here && top(here);
     change();
     if (here) window.scrollBy({ top: top(here) - before, behavior: 'instant' });
@@ -123,48 +129,48 @@
   });
   tellSwitch();
 
-  /* ---------- Hero intro and rotating phrase (home page) ---------- */
-  const hero = $('.hero');
-  const phrases = $$('.rotator__item');
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  let phrase = 0;
-  let swapTimer = 0;
-
-  function swap() {
-    const old = phrases[phrase];
-    phrase = (phrase + 1) % phrases.length;
-    old.classList.remove('is-active');
-    old.classList.add('is-leaving');
-    phrases[phrase].classList.add('is-active');
-    setTimeout(() => old.classList.remove('is-leaving'), 500);
-    swapTimer = setTimeout(swap, 2500);
+  /* ---------- Pictures further down (home page) ---------- */
+  // The first screen loads first. After that, or with the first scroll, a row gets its pictures when it is one
+  // window away; the styles hold them back until then. The printer gets all of them.
+  const late = $$('.row, .contact');
+  const near = new IntersectionObserver(entries => {
+    entries.forEach(entry => { if (entry.isIntersecting) arrive(entry.target); });
+  }, { root: document, rootMargin: '100% 0px' });
+  function arrive(el) {
+    el.classList.add('is-near');
+    near.unobserve(el);
   }
+  const watch = () => late.forEach(el => { if (!el.classList.contains('is-near')) near.observe(el); });
+  if (document.readyState === 'complete') watch();
+  else window.addEventListener('load', watch, { once: true });
+  window.addEventListener('scroll', watch, { once: true, passive: true });
+  window.addEventListener('beforeprint', () => late.forEach(arrive));
 
-  if (hero && effectsOn()) {
-    // Start once the font is ready (at most 800 ms), one frame later, so the font swap happens while
-    // the text is still hidden. The intro takes 1300 ms; the first phrase then holds 2500 ms.
-    Promise.race([document.fonts.ready, wait(800)])
-      .then(() => new Promise(requestAnimationFrame))
-      .then(() => {
-        hero.classList.add('is-loaded');
-        swapTimer = setTimeout(swap, 3800);
-      });
-    // A page opened in a background tab turns visible before its intro (animation frames wait
-    // while hidden); the intro then starts the rotation, so only a loaded hero resumes here.
-    document.addEventListener('visibilitychange', () => {
-      clearTimeout(swapTimer);
-      if (document.visibilityState === 'visible' && hero.classList.contains('is-loaded')) swapTimer = setTimeout(swap, 2500);
-    });
-  } else if (hero) {
-    hero.classList.add('is-loaded');
+  /* ---------- Reflections ---------- */
+  // The lowest 27 % of a picture, fading out upwards. The styles turn it upside down under its picture.
+  function paint(canvas, picture, width, height) {
+    const x = canvas.getContext('2d'), fade = x.createLinearGradient(0, canvas.height, 0, 0);
+    [[0, 0.58], [0.48, 0.13], [1, 0]].forEach(([at, alpha]) => fade.addColorStop(at, 'rgba(0, 0, 0, ' + alpha + ')'));
+    x.globalCompositeOperation = 'copy';
+    x.drawImage(picture, 0, height * 0.73, width, height * 0.27, 0, 0, canvas.width, canvas.height);
+    x.globalCompositeOperation = 'destination-in';
+    x.fillStyle = fade;
+    x.fillRect(0, 0, canvas.width, canvas.height);
   }
-  document.addEventListener('effects', e => {
-    clearTimeout(swapTimer);
-    if (hero && e.detail) swapTimer = setTimeout(swap, 2500);
-  });
+  function mirror(link) {
+    const canvas = document.createElement('canvas'), picture = $('.card__poster', link);
+    canvas.className = 'mirror';
+    canvas.width = 54;
+    canvas.height = 26;
+    canvas.setAttribute('aria-hidden', 'true');
+    link.after(canvas);
+    picture.decode().then(() => paint(canvas, picture, picture.naturalWidth, picture.naturalHeight)).catch(() => {}); // no picture, no reflection
+  }
+  const screens = $$('.hero__screens .card__media');
+  screens.forEach(mirror);
 
   /* ---------- Video cards: hover previews ---------- */
-  const cardLinks = $$('.card__media');
+  const cardLinks = $$('.card .card__media');
   const fineHover = window.matchMedia('(hover: hover) and (pointer: fine)');
   let previewing = null; // the card link whose preview is playing or starting
   let intent = 0;        // the pending 120 ms hover-intent timer
@@ -217,7 +223,8 @@
   const background = Array.from(document.body.children).filter(el => el !== lightbox);
   let videos = [];
   let index = 0;
-  let opener = null;
+  let shown = null;  // the link whose videos play
+  let opener = null; // what was clicked: the focus goes back there
   let closeTimer = 0;
   let watcher = null; // the open lightbox's CloseWatcher, where the browser has one
   const isOpen = () => lightbox.classList.contains('is-open');
@@ -229,14 +236,15 @@
     player.src = videos[index];
     player.muted = false;
     player.play().catch(() => {}); // refused autoplay leaves the paused player and its controls
-    dialog.setAttribute('aria-label', 'Video: ' + opener.dataset.title + (n > 1 ? ', ' + (index + 1) + ' of ' + n : ''));
+    dialog.setAttribute('aria-label', 'Video: ' + shown.dataset.title + (n > 1 ? ', ' + (index + 1) + ' of ' + n : ''));
     count.textContent = (index + 1) + ' / ' + n;
     [prevBtn, nextBtn, count].forEach(el => { el.hidden = n === 1; });
   }
 
-  function open(a) {
+  function open(a, from) {
     stopPreviews();
-    opener = a;
+    shown = a;
+    opener = from;
     videos = a.dataset.videos.trim().split(/\s+/);
     lightbox.style.setProperty('--rw', a.dataset.w);
     lightbox.style.setProperty('--rh', a.dataset.h);
@@ -285,16 +293,21 @@
     }
   }
 
-  // Everything with data-videos opens the lightbox: the cards, and the reel tile of How I Work.
+  // Everything with data-videos opens the lightbox: the first screen, the cards, and the reel tile of How I Work.
   // The second click of a double-click on a card lands on the lightbox the first one opened: the
   // rest of that click sequence must not close it, pause the video or turn it fullscreen.
   let openingClicks = false;
   $$('[data-videos]').forEach(a => a.addEventListener('click', e => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // new tab, download…
     e.preventDefault();
-    open(a);
+    open(a, a);
     openingClicks = true;
   }));
+  const playButton = $('.hero__play');
+  if (playButton) playButton.addEventListener('click', () => {
+    open(screens.find(a => a.dataset.title === 'Showreel'), playButton);
+    openingClicks = true;
+  });
   lightbox.addEventListener('click', e => {
     if (e.detail < 2) openingClicks = false; // a new click sequence belongs to the dialog again
     else if (openingClicks) { e.preventDefault(); e.stopPropagation(); }
