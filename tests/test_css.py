@@ -138,8 +138,9 @@ class CssTest(unittest.TestCase):
                     self.assertTrue(ANIM.match(s) or any(a in s for a in allowed), f"hidden without JS: {s}")
 
     def test_play_pill_hides_only_on_mouse_devices(self):
+        aside = ([".anim .row .card:not(.is-middle) .card__pill"], "screen and " + SWIPE)  # a tap there brings the card to the middle
         for r, v in self.decls("opacity"):
-            if v.strip() == "0" and any("card__pill" in s for s in r.selectors):
+            if v.strip() == "0" and any("card__pill" in s for s in r.selectors) and (r.selectors, r.media) != aside:
                 self.assertEqual(r.media, HOVER, r.selectors)
 
     def test_font_weights(self):

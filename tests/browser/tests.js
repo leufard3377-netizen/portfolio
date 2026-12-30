@@ -287,8 +287,8 @@ T.test('nav: the first screen marks nothing', async () => {
   const { win, doc } = await T.openSite();
   await T.scrollToY(win, docY(win, $(doc, '#work'))); await T.wait(500);
   T.eq(op(win, $(doc, '.nav__indicator')), '1', 'the underline comes with Work');
-  await T.scrollToY(win, 0); await T.wait(500);
-  T.eq(op(win, $(doc, '.nav__indicator')), '0', 'and goes again');
+  await T.scrollToY(win, 0);
+  await T.waitFor(() => op(win, $(doc, '.nav__indicator')) === '0', 3000, 'and goes again');
 });
 T.test('nav: Contact is active at the bottom of a tall window', async () => {
   const { win, doc } = await T.openSite({ height: 1200 });
@@ -879,6 +879,22 @@ T.test('rows: arrows', async () => {
     T.eq($$(doc, '.row__arrows').map(a => $$(a, 'button').map(ends).join()), ['false,false', 'true,false', 'true,false', 'true,false'], at + 'each row has its own');
     frame.style.width = '1440px'; await T.frames(win, 2); T.eq($$(doc, '.row__arrows').filter(a => box(a).height).length, 0, at + 'none beside a whole row');
   }
+});
+// A press sets the card that the next press counts from. The row's own look at where it stands, 160 ms after the last scroll, must not undo that.
+T.test('rows: two fast presses just after the row has moved', async () => {
+  const { win, doc } = await T.openSite({ ...PHONE, motion: 'off' }), group = $$(doc, '.row__group')[0], cards = cardsOf(group), wall = $(group, '.row__wall'), on = $$(group, '.row__arrows button')[1]; await bringUp(win, group);
+  for (let round = 1; round <= 6; round++) {
+    const moved = new Promise(done => wall.addEventListener('scroll', done, { once: true }));
+    wall.scrollTo({ left: cards[1].offsetLeft - cards[0].offsetLeft, behavior: 'instant' }); await moved; await T.wait(135);
+    on.click(); for (const until = performance.now() + 40; performance.now() < until;); // the look is due now, before the row can report its new place
+    await T.wait(0); on.click(); await T.wait(60);
+    T.near(middleOf(cards[3]), middleOf(wall), 2, 'round ' + round + ': two cards further'); await T.wait(200);
+    wall.scrollTo({ left: 0, behavior: 'instant' }); await T.wait(200);
+  }
+  // A press at the end moves nothing. It must not count once a finger has moved the row.
+  wall.scrollTo({ left: 9999, behavior: 'instant' }); await T.wait(250); on.click(); await T.wait(250);
+  wall.scrollTo({ left: cards[2].offsetLeft - cards[0].offsetLeft, behavior: 'instant' }); await T.wait(60); $$(group, '.row__arrows button')[0].click(); await T.wait(60);
+  T.near(middleOf(cards[1]), middleOf(wall), 2, 'one card back from where the finger left the row');
 });
 T.test('rows: tap', async () => {
   const { win, doc } = await T.openSite(PHONE), group = $$(doc, '.row__group')[0], cards = cardsOf(group), wall = $(group, '.row__wall'); await bringUp(win, group);

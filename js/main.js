@@ -287,7 +287,7 @@
   // The landscape and the vanishing point give way to the mouse.
   const walls = $$('.row__wall').map(el => ({
     el, cards: $$('.card', el), arrows: $$('.row__arrows button', el.closest('.row__group')),
-    middle: 0, aim: 0, inView: false, enough: false, queued: false, timer: 0,
+    middle: 0, aim: null, inView: false, enough: false, queued: false, timer: 0,
   }));
   const giving = [...$$('.row__land'), ...walls.map(wall => wall.el)];
   let mouse = 0, given = 0, gliding = false;
@@ -321,7 +321,13 @@
     });
     wall.arrows.forEach((arrow, i) => arrow.setAttribute('aria-disabled', String(wall.middle === (i ? last : 0))));
   }
+  // While the row moves to a card, the next press of an arrow counts from there; at rest, from the card in the middle.
+  function moves(wall) {
+    clearTimeout(wall.timer);
+    wall.timer = setTimeout(() => { wall.aim = null; }, 160);
+  }
   function bring(wall, i) {
+    moves(wall);
     wall.aim = Math.min(wall.cards.length - 1, Math.max(0, i));
     wall.el.scrollTo({ left: place(wall, wall.aim), behavior: effectsOn() ? 'smooth' : 'instant' });
   }
@@ -361,7 +367,7 @@
   walls.forEach(wall => {
     follow(wall);
     seen.observe(wall.el);
-    wall.arrows.forEach((arrow, i) => arrow.addEventListener('click', () => bring(wall, wall.aim + (i ? 1 : -1))));
+    wall.arrows.forEach((arrow, i) => arrow.addEventListener('click', () => bring(wall, (wall.aim === null ? wall.middle : wall.aim) + (i ? 1 : -1))));
     wall.el.addEventListener('scroll', () => {
       if (!wall.queued) {
         wall.queued = true;
@@ -370,8 +376,7 @@
           follow(wall);
         });
       }
-      clearTimeout(wall.timer);
-      wall.timer = setTimeout(() => { wall.aim = wall.middle; }, 160);
+      moves(wall);
       settleSoon();
     }, { passive: true });
   });
