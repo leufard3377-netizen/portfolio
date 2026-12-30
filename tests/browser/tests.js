@@ -182,7 +182,7 @@ T.test('reveal: elements reveal once and stay revealed', async () => {
 });
 T.test('reveal: cards in one row are staggered 80 ms per column', async () => {
   let { win, doc } = await T.openSite({ width: 1280 });
-  let grid = $$(doc, '.grid')[0];
+  let grid = $$(doc, '.grid')[1];
   await T.scrollToY(win, docY(win, grid) - 100);
   await T.waitFor(() => [...grid.children].every(c => c.classList.contains('is-visible')), 1500, '4-up revealed');
   T.eq([...grid.children].map(c => c.style.getPropertyValue('--delay')), ['0ms', '80ms', '160ms', '240ms'], '4 columns');
@@ -191,15 +191,15 @@ T.test('reveal: cards in one row are staggered 80 ms per column', async () => {
   await T.scrollToY(win, docY(win, grid) - 100);
   await T.waitFor(() => grid.children[1].classList.contains('is-visible'), 1500, 'row 1');
   await T.scrollToY(win, docY(win, grid.children[2]) - 100);
-  await T.waitFor(() => grid.children[2].classList.contains('is-visible'), 1500, 'row 2');
-  T.eq([...grid.children].map(c => c.style.getPropertyValue('--delay')), ['0ms', '80ms', '0ms'], '2 columns');
+  await T.waitFor(() => grid.children[3].classList.contains('is-visible'), 1500, 'row 2');
+  T.eq([...grid.children].map(c => c.style.getPropertyValue('--delay')), ['0ms', '80ms', '0ms', '80ms'], '2 columns');
 });
 T.test('services fade in one after another, 120 ms apart', async () => {
   const { win, doc } = await T.openSite();
   const ul = $(doc, '.services');
   await T.scrollToY(win, docY(win, ul) - 300);
   await T.waitFor(() => ul.classList.contains('is-visible'), 1500, 'visible');
-  T.eq($$(doc, '.services__item').map(li => li.style.getPropertyValue('--delay')), ['0ms', '120ms', '240ms', '360ms', '480ms'], 'delays');
+  T.eq($$(doc, '.services__item').map(li => li.style.getPropertyValue('--delay')), ['0ms', '120ms', '240ms', '360ms'], 'delays');
 });
 T.test('contact: underline draws from the left when the heading enters', async () => {
   const { win, doc } = await T.openSite();

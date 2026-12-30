@@ -8,35 +8,38 @@ from prepare_media import probe
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ("index.html", "how-i-work.html")
-GROUPS = [
+GROUPS = [  # the newest work first in each group
     ("UGC Ads", [
+        ("Luneva", "AI-generated UGC ad in Polish for a foundation stick.", ["luneva"]),
+        ("Steam Grooming Brush", "AI-generated ad for a horse grooming brush.", ["steam-brush"]),
         ("Zunari", "AI-generated UGC ad for a fresh orange juice brand.", ["zunari"]),
         ("Brightday", "AI-generated UGC ad about a morning routine.", ["brightday"]),
         ("Hair Peps", "Hair care UGC ad with an AI-made presenter.", ["hair-peps"]),
         ("Aurelle", "AI-generated UGC ad for the Aurelle diffuser.", ["aurelle"])]),
     ("Social Reels", [
+        ("Bathroom Renovation", "Three reels of an AI-made bathroom: before and after, plus tips.", ["bathroom-1", "bathroom-2", "bathroom-3"]),
         ("Real Estate Reel", "Property showcase reels of an AI-made house.", ["real-estate-1", "real-estate-2", "real-estate-3"]),
         ("Salmon Recipe", "One-pan, 35-minute cooking reel with AI-made footage.", ["salmon-recipe"]),
         ("WashWeb", "Car detailing reel: real footage mixed with AI shots.", ["washweb"])]),
     ("Captioned Shorts", [
         ("Motivational Reel", "Psychology-driven edit of AI-made clips with dynamic captions.", ["motivational-reel"]),
         ("Podcast Clips", "Podcast-style clip with an AI-made host and b-roll.", ["podcast-clips"])]),
-    ("Animation & Trailers", [
+    ("3D Animation VSLs", [
         ("Eureka App", "3D animated video sales letter for a rewards app.", ["eureka-app"]),
-        ("Anime Trailer", "Cinematic AI trailer using camera control and Omni reference.", ["anime-trailer"])]),
+        ("BetterBlend", "AI-generated VSL for a dog supplement, with 3D gut animation.", ["betterblend"])]),
 ]
 NO_AI_FOOTAGE = ["Eureka App"]  # every other card has to say that AI made something in it
 ABOUT_LINK = "See how I work: what one reel cost, what failed and how it was fixed."
 COPY = [
     "Leufard Vallega", "AI Video Editor", "Short-form videos that stop the scroll.", "tell a story", "sell", "connect",
     "View Work", "Contact", "Your Vision, Creatively Brought to Life",
-    "I'm Ford, an AI video editor. I turn ideas into short-form videos — UGC ads, reels, VSLs and trailers — built to grab attention and keep it.",
+    "I'm Ford, an AI video editor. I turn ideas into short-form videos — UGC ads, reels and VSLs — built to grab attention and keep it.",
     ABOUT_LINK, "Services", "Selected Work", "A few recent projects.", "Let's work together.", "leufard3377@gmail.com",
     "OnlineJobs.ph profile", "Email Me", "© 2026 Leufard Vallega",
 ]
-SERVICES = ["AI UGC Ads", "Social Reels", "Captioned Shorts", "3D Animation VSLs", "AI Trailers"]
+SERVICES = ["AI UGC Ads", "Social Reels", "Captioned Shorts", "3D Animation VSLs"]
 DESCRIPTION = ("Leufard Vallega (Ford) is an AI video editor making short-form videos that stop the scroll: "
-               "AI UGC ads, social reels, captioned shorts, 3D animation VSLs and AI trailers.")
+               "AI UGC ads, social reels, captioned shorts and 3D animation VSLs.")
 
 def meta_map(doc):
     return {m.attrs.get("name") or m.attrs.get("property"): m.attrs.get("content") for m in find_all(doc, "meta")}
@@ -243,7 +246,7 @@ class SiteTest(unittest.TestCase):
     def test_social_preview_tags(self):
         m = meta_map(self.doc)
         want = {"og:type": "website", "og:site_name": "Leufard Vallega", "og:title": "Leufard Vallega — AI Video Editor",
-                "og:description": "Short-form videos that stop the scroll: AI UGC ads, social reels, captioned shorts, 3D animation VSLs and AI trailers.",
+                "og:description": "Short-form videos that stop the scroll: AI UGC ads, social reels, captioned shorts and 3D animation VSLs.",
                 "og:url": self.SITE, "og:image": self.SITE + "assets/img/og.jpg", "og:image:width": "1200",
                 "og:image:height": "630", "og:image:alt": "Leufard Vallega, AI video editor",
                 "twitter:card": "summary_large_image"}

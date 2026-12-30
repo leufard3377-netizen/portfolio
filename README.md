@@ -40,6 +40,10 @@ http://localhost:8000/?motion=on. `?motion=off` does the opposite.
 2. Add an entry to `MEDIA` in `tools/prepare_media.py`, in the order the cards appear:
    `{"slug": "my-video", "source": "my video.mp4", "frame": "9:16"}`.
    `"9:16"` crops to 9:16; `"native"` keeps the source frame (as for the 4:5 videos).
+   Three more settings when a film needs them: `"poster": 4.2` takes the poster frame from that second
+   instead of 1.0; `"untagged": True` is for an original without colour tags (`ffprobe` shows
+   `color_space=unknown`) whose colours are BT.601, which browsers would show slightly wrong; and a film
+   of more than about a minute gets a `limit` of its own, as `luneva` has.
 3. Run `python tools/prepare_media.py --only my-video`. It writes `assets/video/my-video.mp4`
    and `assets/img/posters/my-video.jpg` and prints the size. A file that comes out at 8 MB or
    more is redone in two passes; if it is still too big, the script names it and stops with an error.

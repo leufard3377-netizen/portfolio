@@ -7,8 +7,8 @@ Usage: python tools/prepare_media.py [--only SLUG ... | --stills]
 Each video is re-encoded (H.264 High + AAC, at most 1080 px tall, +faststart),
 gets a JPG poster (from its 1.0 s frame unless MEDIA says otherwise), and must end up under 8,000,000 bytes:
 a file that does not is redone with two-pass, and the script exits 1 naming
-any file that is still too big. The showreel has its own quality settings and
-limit in MEDIA. The four AI clips of the How I Work page lose their sound.
+any file that is still too big. The showreel and the long Luneva ad have their own
+quality settings and limit in MEDIA. The four AI clips of the How I Work page lose their sound.
 """
 import argparse
 import json
@@ -33,14 +33,20 @@ TWO_PASS_TARGET = 7_600_000
 # Page order: the showreel in the hero, the cards, then the clips of the How I Work page. "native"
 # keeps the source frame (the 16:9 showreel and the two 4:5 videos). The showreel is full HD at 60 fps with fine lines
 # and grain, so it gets a higher quality and a higher size limit; maxrate still caps its busy
-# opening, so it starts without stalling.
+# opening, so it starts without stalling. Luneva runs 106 s: 8 MB would leave it 445 kbit/s.
 MEDIA = [
     {"slug": "showreel", "source": "ai-editor-showreel_video_2026-12-23_v01.mp4", "frame": "native",
      "poster": 16.0, "crf": 22, "maxrate": 7500, "audio": 192, "limit": 15_000_000},
+    {"slug": "luneva", "source": "luneva-name-mark_video_2026-12-30_v01.mp4", "frame": "9:16",
+     "poster": 18.1, "crf": 27, "limit": 15_000_000},
+    {"slug": "steam-brush", "source": "horse-steam-brush_video_2026-12-02_v01.mp4", "frame": "9:16", "poster": 4.2, "untagged": True},
     {"slug": "zunari", "source": "zunari.mp4", "frame": "native"},
     {"slug": "brightday", "source": "brightday.mp4", "frame": "9:16"},
     {"slug": "hair-peps", "source": "hair peps.mp4", "frame": "9:16"},
     {"slug": "aurelle", "source": "aurelle.mp4", "frame": "9:16"},
+    {"slug": "bathroom-1", "source": "Reel 1 - Small bathroom, big change.mp4", "frame": "9:16"},
+    {"slug": "bathroom-2", "source": "Reel 2 - 3 mistakes people make when they choose tiles.mp4", "frame": "9:16"},
+    {"slug": "bathroom-3", "source": "Reel 3 - Walk-in shower, what nobody tells you.mp4", "frame": "9:16"},
     {"slug": "real-estate-1", "source": "real estate1.mp4", "frame": "9:16"},
     {"slug": "real-estate-2", "source": "reel_estate2.mp4", "frame": "9:16"},
     {"slug": "real-estate-3", "source": "reel_estate3.mp4", "frame": "9:16"},
@@ -49,7 +55,7 @@ MEDIA = [
     {"slug": "motivational-reel", "source": "motivational reel.mp4", "frame": "9:16"},
     {"slug": "podcast-clips", "source": "podcast.mp4", "frame": "native"},
     {"slug": "eureka-app", "source": "eureka.mp4", "frame": "9:16"},
-    {"slug": "anime-trailer", "source": "anime trailer.mp4", "frame": "9:16"},
+    {"slug": "betterblend", "source": "betterblend_video_2026-11-21_v03.mp4", "frame": "9:16", "poster": 14.2, "untagged": True},
     # straight from the AI generator, each poster at the moment that shows the mistake or its fix
     {"slug": "pool-failed", "source": "how-i-work/piece-34.mp4", "frame": "9:16", "poster": 2.8, "audio": 0, "untagged": True},
     {"slug": "pool-used", "source": "how-i-work/piece-35.mp4", "frame": "9:16", "poster": 2.8, "audio": 0, "untagged": True},
@@ -102,7 +108,7 @@ def geometry(width: int, height: int, frame: str) -> dict:
 
 
 def video_filter(geom: dict, untagged: bool = False) -> str:
-    """untagged: an AI clip without a colour tag. Its colours are BT.601; players would guess BT.709."""
+    """untagged: a film without a colour tag whose colours are BT.601. Players would guess BT.709."""
     w, h = geom["size"]
     scale = f"scale={w}:{h},setsar=1"
     if untagged:

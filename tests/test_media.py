@@ -7,14 +7,18 @@ import prepare_media as pm
 
 EXPECTED_SIZES = {
     "showreel": (1920, 1080),
+    "luneva": (608, 1080), "steam-brush": (608, 1080),
     "zunari": (720, 912), "brightday": (480, 854), "hair-peps": (608, 1080), "aurelle": (608, 1080),
+    "bathroom-1": (608, 1080), "bathroom-2": (608, 1080), "bathroom-3": (608, 1080),
     "real-estate-1": (608, 1080), "real-estate-2": (608, 1080), "real-estate-3": (608, 1080),
     "salmon-recipe": (608, 1080), "washweb": (608, 1080), "motivational-reel": (608, 1080),
-    "podcast-clips": (720, 912), "eureka-app": (608, 1080), "anime-trailer": (608, 1080),
+    "podcast-clips": (720, 912), "eureka-app": (608, 1080), "betterblend": (608, 1080),
     "pool-failed": (480, 854), "pool-used": (480, 854), "driveway-failed": (608, 1080), "driveway-used": (608, 1080),
 }
 # AI clips of the How I Work page, straight from the generator: played without sound, and without a colour tag of their own.
 AI_CLIPS = {"pool-failed", "pool-used", "driveway-failed", "driveway-used"}
+# Everything in BT.601 without a colour tag: those clips, and two ads whose edit left the tag out.
+UNTAGGED = AI_CLIPS | {"steam-brush", "betterblend"}
 RED = (200, 60, 60)
 
 def ffmpeg(*args):
@@ -104,8 +108,8 @@ class ColourTest(unittest.TestCase):
             out = self.dir / f"{src.stem}.jpg"
             pm.still(src, out, (54, 96))
             self.assertLessEqual(off(shown(out), RED), 4, (src.name, shown(out)))
-    def test_the_web_copies_of_the_ai_clips_carry_the_tags(self):
-        for slug in AI_CLIPS:
+    def test_the_web_copies_of_untagged_films_carry_the_tags(self):
+        for slug in UNTAGGED:
             self.assertEqual(colour_tags(ROOT / "assets/video" / f"{slug}.mp4"), ["bt709"] * 3, slug)
 
 class SoundTest(unittest.TestCase):
@@ -211,11 +215,13 @@ class MappingTest(unittest.TestCase):
             self.assertTrue((ROOT / "raw" / m["source"]).is_file(), m["source"])
     def test_only_the_showreel_zunari_and_podcast_keep_their_frame(self):
         self.assertEqual({m["slug"] for m in pm.MEDIA if m["frame"] == "native"}, {"showreel", "zunari", "podcast-clips"})
-    def test_only_the_ai_clips_lose_their_sound_and_get_colour_tags(self):
+    def test_only_the_ai_clips_lose_their_sound(self):
         self.assertEqual({m["slug"] for m in pm.MEDIA if m.get("audio") == 0}, AI_CLIPS)
-        self.assertEqual({m["slug"] for m in pm.MEDIA if m.get("untagged")}, AI_CLIPS)
-    def test_only_the_showreel_may_pass_8_mb(self):
-        self.assertEqual({m["slug"]: pm.size_limit(m) for m in pm.MEDIA if pm.size_limit(m) != 8_000_000}, {"showreel": 15_000_000})
+    def test_only_the_untagged_films_get_colour_tags(self):
+        self.assertEqual({m["slug"] for m in pm.MEDIA if m.get("untagged")}, UNTAGGED)
+    def test_only_the_showreel_and_the_long_ad_may_pass_8_mb(self):
+        self.assertEqual({m["slug"]: pm.size_limit(m) for m in pm.MEDIA if pm.size_limit(m) != 8_000_000},
+                         {"showreel": 15_000_000, "luneva": 15_000_000})
     def test_select(self):
         self.assertEqual(pm.select(pm.MEDIA, None), pm.MEDIA)
         self.assertEqual([m["slug"] for m in pm.select(pm.MEDIA, ["washweb"])], ["washweb"])
@@ -231,6 +237,10 @@ class MappingTest(unittest.TestCase):
             self.assertEqual(pm.oversized([under, at], 15_000_000), [])
 
 class OutputTest(unittest.TestCase):
+    def test_the_folders_hold_exactly_the_videos_and_their_posters(self):
+        """A video that is taken off the page does not stay on the site."""
+        for folder, suffix in (("assets/video", "mp4"), ("assets/img/posters", "jpg")):
+            self.assertEqual(sorted(p.name for p in (ROOT / folder).glob("*")), sorted(f"{slug}.{suffix}" for slug in EXPECTED_SIZES), folder)
     def test_videos_meet_size_codec_and_dimensions(self):
         limits = {m["slug"]: pm.size_limit(m) for m in pm.MEDIA}
         for slug, size in EXPECTED_SIZES.items():
