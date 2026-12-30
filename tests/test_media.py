@@ -307,13 +307,17 @@ class ScenePicturesTest(unittest.TestCase):
         for name in ("wide", "tall"):
             p = self.rgba(name)
             self.assertEqual((p[0, p.shape[1] // 2, 3], p[-1, p.shape[1] // 2, 3]), (0, 255), name)
-    def test_row_and_contact_are_not_see_through(self):
-        for name in ("row", "contact"):
-            self.assertEqual(self.rgba(name)[..., 3].min(), 255, name)
-    def test_row_fades_into_ink(self):
+    def test_contact_is_not_see_through(self):
+        self.assertEqual(self.rgba("contact")[..., 3].min(), 255)
+    def test_row_begins_see_through_and_ends_in_ink(self):
+        """The sky of a row lies over the water of the row above it, and must not cut it off."""
+        import numpy as np
         p = self.rgba("row")
-        for y in (0, -1):
-            self.assertLessEqual(abs(p[y, :, :3] - self.INK).max(), 3, y)
+        self.assertEqual(np.ptp(p[..., 3], axis=1).max(), 0, "the same from left to right")
+        a, full = p[:, 0, 3], round(len(p) * 0.2)
+        self.assertEqual((a[0], a[full:].min()), (0, 255))
+        self.assertTrue(((np.diff(a) >= 0) & (np.diff(a) <= 3)).all(), "without a step")
+        self.assertLessEqual(abs(p[-1, :, :3] - self.INK).max(), 3)
     def test_the_line_in_row(self):
         """The rows of the page put their own blue line on the line of this picture."""
         p = self.rgba("row")[..., :3].mean((1, 2))

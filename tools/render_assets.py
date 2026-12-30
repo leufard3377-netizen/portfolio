@@ -62,7 +62,8 @@ def make_scene() -> None:
                 png, out = Path(tmp, f"{part}.png"), folder / f"{part}.webp"
                 screenshot(f"http://127.0.0.1:{port}/tools/scene.html?part={part}&width={width}&height={height}", png, width, height, "00000000", chip=True)
                 quality = ["-lossless", "1"] if part == "stars" else ["-quality", "72" if part in ("row", "contact") else "80"]
-                pixels = "bgra" if part in ("wide", "tall", "stars") else "rgb24,format=bgra"  # row and contact are not see-through
+                # contact is not see-through; of row only the sky, which lies over the water of the row above it
+                pixels = {"contact": "rgb24,format=bgra", "row": "rgb24,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='min(255,255*Y/(H*0.2-1))',format=bgra"}.get(part, "bgra")
                 subprocess.run(FFMPEG + ["-i", str(png), "-vf", f"format={pixels}", "-c:v", "libwebp", *quality,
                                          "-compression_level", "6", str(out)], check=True)
                 print(f"scene/{part}.webp: {width}x{height}, {out.stat().st_size:,} bytes", flush=True)

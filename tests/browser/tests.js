@@ -3,6 +3,7 @@ const $ = (doc, s) => doc.querySelector(s);
 const $$ = (doc, s) => [...doc.querySelectorAll(s)];
 const op = (win, el) => win.getComputedStyle(el).opacity;
 const mtx = (win, el, pseudo) => new win.DOMMatrix(win.getComputedStyle(el, pseudo).transform);
+const box = el => el.getBoundingClientRect();
 const docY = (win, el) => el.getBoundingClientRect().top + win.scrollY;
 const key = (win, doc, k, extra = {}) => doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
 const WIDE = [[1024, 650], [1024, 768], [1280, 600], [1366, 650], [1366, 768], [1440, 900], [1536, 730], [1920, 950], [1920, 1080], [2560, 1080]];
@@ -138,7 +139,7 @@ T.test('effects: the switch keeps the place', async () => {
   doc.head.appendChild(style);
   for (const [where, y] of [['Contact', () => docY(win, $(doc, '#contact')) - 64], ['the end', () => 1e6], ['the middle of Work', () => docY(win, $(doc, '#work')) + 500]]) {
     await T.scrollToY(win, y());
-    const mark = where === 'the middle of Work' ? $$(doc, '#work .row')[0] : $(doc, '#contact');
+    const mark = where === 'the middle of Work' ? $$(doc, '#work .row').find(row => box(row).bottom > win.innerHeight / 2) : $(doc, '#contact');
     const before = box(mark).top;
     for (const to of ['off', 'on']) {
       theSwitch(doc).click(); await T.frames(win, 2);
@@ -382,9 +383,9 @@ T.test('contact: every text stands above the bright line', async () => {
 // Print / Save as PDF must include every section, scrolled to or not: the page's print rules,
 // applied on screen, take a fresh page to its final state.
 const applyPrintRules = doc => {
-  const print = [...doc.styleSheets]
-    .flatMap(s => { try { return [...s.cssRules]; } catch (e) { return []; } }) // cross-origin font CSS
-    .filter(r => r.media && r.media.mediaText === 'print');
+  const rules = [...doc.styleSheets].flatMap(s => { try { return [...s.cssRules]; } catch (e) { return []; } }).filter(r => r.media); // cross-origin font CSS
+  const print = rules.filter(r => r.media.mediaText === 'print');
+  rules.filter(r => /screen/.test(r.media.mediaText)).forEach(r => { r.media.mediaText = 'not all'; });
   T.assert(print.length > 0, 'print rules');
   const style = doc.createElement('style');
   style.textContent = print.map(r => [...r.cssRules].map(x => x.cssText).join('\n')).join('\n');
@@ -421,6 +422,7 @@ T.test('print: whole cards, and nothing on top of them', async () => {
   const css = (s, name) => win.getComputedStyle($(doc, s))[name], cards = $$($$(doc, '.row')[0], '.card').map(box);
   T.eq(cards.map(b => cards.filter(o => Math.abs(o.top - b.top) < 1).length), [3, 3, 3, 3, 3, 3], 'three beside each other');
   T.assert(cards.every(b => b.left >= 0 && b.right <= 718), 'on the paper');
+  T.eq([css('.row__wall', 'marginTop'), css('.row__wall', 'paddingTop')], ['0px', '0px'], 'no room for a glow on paper');
   T.eq(css('.row .card', 'breakInside'), 'avoid', 'no card is cut by the end of a page');
   T.eq(css('.row__head', 'breakAfter'), 'avoid', 'and no title stands alone at the end of one');
   T.eq(['.skip-link', '.contact__copy', '.hero__play', '.about__line'].map(s => css(s, 'display')), ['none', 'none', 'none', 'none'], 'nothing that only works on a screen');
@@ -642,6 +644,318 @@ T.test('rows: a text ten times as long', async () => {
     T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, width + 'px, no sideways scroll');
   }
 });
+
+/* ---------- The rows with Effects on ---------- */
+const media = c => $(c, '.card__media');
+const film = c => $(c, '.card__video');
+const cardsOf = el => $$(el, '.card');
+const playing = doc => $$(doc, '.card__video').filter(v => !v.paused);
+const layer = (win, el, pseudo) => +win.getComputedStyle(el, pseudo).opacity;
+const degrees = m => Math.asin(m.m31) * 180 / Math.PI; // of a card turned around its upright axis
+const middleOf = el => { const b = box(el); return (b.left + b.right) / 2; };
+const point = (win, el, type, [x, y] = type === 'pointerleave' ? [-0.2, 0.5] : [0.5, 0.5], pointerType = 'mouse') => {
+  const b = box(el);
+  el.dispatchEvent(new win.PointerEvent(type, { pointerType, bubbles: !/enter|leave/.test(type), clientX: b.left + b.width * x, clientY: b.top + b.height * y }));
+};
+const tap = (win, el) => el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+const calm = async (win, el) => { // until nothing in it moves any more
+  await T.frames(win, 2);
+  await T.waitFor(() => !el.getAnimations({ subtree: true }).some(a => a.playState === 'running'), 4000, 'it comes to rest');
+};
+async function bringUp(win, el) {
+  el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  await T.waitFor(() => cardsOf(el).every(c => c.classList.contains('is-visible')), 2000, 'the cards rise');
+  await T.waitFor(() => cardsOf(el).every(c => win.getComputedStyle(media(c)).opacity === '1'), 3000, 'all cards are there');
+  await calm(win, el);
+}
+const WALL = { width: 1440, height: 900 }, PHONE = { width: 390, height: 844 };
+
+T.test('rows: rise card by card', async () => {
+  let { win, doc } = await T.openSite(WALL);
+  const row = $$(doc, '.row')[2], cards = cardsOf(row), delays = () => cards.map(c => win.getComputedStyle(media(c)).transitionDelay.split(',')[0]);
+  cards.forEach((c, i) => {
+    const m = mtx(win, media(c)), at = 'card ' + (i + 1) + ' before: ';
+    T.near(m.m42, 70, 0.5, at + 'lower'); T.near(m.m22, Math.cos(38 * Math.PI / 180), 0.02, at + 'tilted');
+    T.eq([op(win, media(c)), op(win, $(c, '.card__text'))], ['0', '0'], at + 'picture and text are hidden');
+  });
+  await T.scrollToY(win, docY(win, row) - 1500); await T.waitFor(() => $$(row, '.mirror').length === 4, 2000, 'the reflections come one window before');
+  T.eq($$(row, '.mirror').map(m => op(win, m)), ['0', '0', '0', '0'], 'and are hidden too');
+  row.scrollIntoView({ block: 'center', behavior: 'instant' });
+  await T.waitFor(() => cards.every(c => c.classList.contains('is-visible')), 1500, 'they come into view');
+  T.eq(delays(), ['0s', '0.08s', '0.16s', '0.24s'], 'one after the other, over both groups');
+  await T.waitFor(() => cards.every(c => op(win, media(c)) === '1' && op(win, $(c, '.card__text')) === '1'), 2000, 'all are there');
+  await calm(win, row);
+  cards.forEach(c => { const m = mtx(win, media(c)); T.near(m.m42, 0, 0.5, 'in its place'); T.near(m.m22, 1, 0.001, 'upright'); });
+  await T.waitFor(() => delays().every(d => d === '0s'), 1500, 'afterwards they answer the mouse without a delay');
+  ({ win, doc } = await T.openSite(PHONE));
+  const group = $$(doc, '.row__group')[0];
+  T.eq(cardsOf(group).map(c => op(win, media(c))), Array(6).fill('0'), 'a row to swipe, before');
+  await bringUp(win, group);
+  T.assert(box(cardsOf(group)[5]).left > 390, 'it rises whole, also with the cards outside the window');
+});
+T.test('rows: one curved wall', async () => {
+  const { win, doc, frame } = await T.openSite(WALL);
+  const vanishing = wall => { const b = box(wall), [x, y] = win.getComputedStyle(wall).perspectiveOrigin.split(' ').map(parseFloat); return [b.left + x, b.top + y]; };
+  for (const n of [0, 2]) { // six cards, and four in two groups
+    const row = $$(doc, '.row')[n], cards = cardsOf(row), count = cards.length; await bringUp(win, row);
+    cards.forEach((c, i) => {
+      const k = i - (count - 1) / 2, at = 'row ' + (n + 1) + ', card ' + (i + 1) + ': ';
+      T.near(mtx(win, c).m43, k * k * 352 / count ** 2, 0.5, at + 'the outer cards stand nearer');
+      T.near(degrees(mtx(win, media(c))), -k * (5 + 12 / count), 0.2, at + 'turned towards the middle');
+    });
+    for (const [width, height] of [[1200, 650], [1440, 900], [1920, 1080]]) {
+      frame.style.width = width + 'px'; frame.style.height = height + 'px'; await calm(win, row);
+      const at = width + 'px, row ' + (n + 1) + ': ', b = cards.map(c => box(media(c))), points = $$(row, '.row__wall').map(vanishing);
+      T.assert(b[0].height > b[count / 2].height * 1.03, at + 'the outer ones look larger');
+      T.assert(b.every(r => r.left >= 0 && r.right <= doc.documentElement.clientWidth), at + 'all inside the window: ' + [b[0].left, b[count - 1].right].map(Math.round));
+      T.assert(b.slice(1).every((r, i) => r.left - b[i].right >= 8), at + 'they stand apart: ' + b.slice(1).map((r, i) => Math.round(r.left - b[i].right)));
+      T.near(box($(row, '.row__title')).left, b[0].left, 14, at + 'the title stands over the first card');
+      points.forEach(([x, y]) => { T.near(x, middleOf(row), 1, at + 'the vanishing point is the middle of the row'); T.near(y, points[0][1], 1, at + 'for all its groups on one height'); });
+      T.eq(doc.documentElement.scrollWidth, doc.documentElement.clientWidth, at + 'no sideways scroll');
+    }
+    frame.style.width = '1440px'; frame.style.height = '900px'; await calm(win, row);
+  }
+});
+T.test('rows: the landscape gives way to the mouse', async () => {
+  const { win, doc } = await T.openSite(WALL), row = $$(doc, '.row')[0]; await bringUp(win, row);
+  const land = $(row, '.row__land'), at = () => box(land).left, before = at();
+  const move = (x, pointerType = 'mouse') => win.document.body.dispatchEvent(new win.PointerEvent('pointermove', { pointerType, bubbles: true, clientX: x, clientY: 400 }));
+  move(1440, 'touch'); await T.wait(200); T.eq(at(), before, 'not to a finger');
+  move(1440); await T.waitFor(() => Math.abs(at() - before + 16) < 0.3, 3000, 'mouse on the right: 16px to the left');
+  T.assert(box(land).right >= doc.documentElement.clientWidth, 'no gap at the side');
+  move(0); await T.waitFor(() => Math.abs(at() - before - 16) < 0.3, 3000, 'mouse on the left: 16px to the right');
+  T.assert(box(land).left <= 0, 'no gap at the other side');
+  const mx = () => land.style.getPropertyValue('--mx'); await T.waitFor(() => +mx() === -1, 3000, 'it arrives');
+  const wall = $(land.closest('.row'), '.row__wall'), value = el => +win.getComputedStyle(el).getPropertyValue('--mx');
+  T.eq([value(wall), value(wall.firstElementChild)], [-1, 0], 'the cards do not inherit it: that would cost 19 ms for every picture');
+  let asked = 0; await T.wait(100); const real = win.requestAnimationFrame; win.requestAnimationFrame = f => { asked++; return real.call(win, f); };
+  await T.wait(300); T.eq(asked, 0, 'then no frame is asked for');
+});
+T.test('rows: the card under the mouse', async () => {
+  const { win, doc } = await T.openSite(WALL), row = $$(doc, '.row')[2], cards = cardsOf(row), c = cards[1], link = media(c), v = film(c); await bringUp(win, row);
+  point(win, link, 'pointerenter'); point(win, link, 'pointermove', [0.9, 0.2]); await T.wait(50);
+  T.eq(v.hasAttribute('src'), false, 'its film waits 120 ms');
+  await T.waitFor(() => !v.paused && c.classList.contains('is-previewing'), 3000, 'then it plays');
+  await calm(win, row);
+  T.eq([v.muted, v.getAttribute('src')], [true, 'assets/video/betterblend.mp4'], 'without sound');
+  T.near(mtx(win, c).m43, 118 + 0.25 * 352 / 16, 0.5, 'it stands 118px further in front');
+  T.eq(cards.map(x => layer(win, x, '::before')), [0, 1, 0, 0], 'blue edge');
+  T.eq(cards.map(x => layer(win, media(x), '::after')), [0.42, 0, 0.42, 0.42], 'the others of the row are darker, in both groups');
+  const angle = name => parseFloat(c.style.getPropertyValue(name));
+  T.assert(angle('--ry') > 3 && angle('--ry') <= 6.5 && angle('--rx') > 1 && angle('--rx') <= 4.5, 'pointer at the upper right: ' + [angle('--ry'), angle('--rx')]);
+  T.near(degrees(mtx(win, link)), angle('--ry'), 0.2, 'the card turns with it');
+  const gleam = () => new win.DOMMatrix(win.getComputedStyle(link, '::before').transform).m41 / link.offsetWidth; T.near(gleam(), 0.4 * 1.3, 0.05, 'a gleam wanders with it');
+  point(win, link, 'pointermove', [0.1, 0.9]); await calm(win, row); T.near(gleam(), -0.4 * 1.3, 0.05, 'to the other side');
+  T.assert(angle('--ry') < -3 && angle('--rx') < -1, 'lower left: ' + [angle('--ry'), angle('--rx')]);
+  T.near(degrees(mtx(win, link)), angle('--ry'), 0.2, 'and back');
+});
+// Half of a turned card leans back, behind the plane of its own list item. That must not catch the mouse.
+T.test('rows: every part of a card answers', async () => {
+  for (const [shape, sel] of [[WALL, '.row'], [PHONE, '.row__group']]) {
+    const { win, doc } = await T.openSite(shape), row = $$(doc, sel)[0]; await bringUp(win, row);
+    for (const c of cardsOf(row)) {
+      const b = box(media(c));
+      for (const x of [0.06, 0.5, 0.94]) for (const y of [0.1, 0.5, 0.9]) {
+        const at = [b.left + b.width * x, b.top + b.height * y]; if (at[0] < 0 || at[0] >= win.innerWidth) continue;
+        T.eq(doc.elementFromPoint(...at).closest('.card__media'), media(c), shape.width + 'px, ' + media(c).dataset.title + ' at ' + [x, y]);
+      }
+    }
+    const words = box($(cardsOf(row)[0], '.card__desc')); T.assert(doc.elementFromPoint(middleOf($(cardsOf(row)[0], '.card__desc')), words.top + 5).matches('.card__desc'), 'its text can be selected');
+  }
+});
+// Forward and turned, a card no longer covers every corner of its old place. A mouse there would send it back, meet it
+// again, and make it flicker: so it stays while the mouse is where it met the card.
+T.test('rows: a card does not slip away from under the mouse', async () => {
+  let covered = 0, slipped = 0; const { win, doc, frame } = await T.openSite(WALL), done = el => el.getAnimations({ subtree: true }).forEach(a => a.finish());
+  for (const [width, height] of [[1200, 650], [1440, 900]]) for (const n of [0, 2]) {
+    frame.style.width = width + 'px'; frame.style.height = height + 'px'; const row = $$(doc, '.row')[n], cards = cardsOf(row); await bringUp(win, row);
+    for (const c of cards) for (const share of [[0.02, 0.05], [0.98, 0.05], [0.02, 0.5], [0.98, 0.5], [0.5, 0.01], [0.5, 0.99], [0.02, 0.95], [0.98, 0.95]]) {
+      const b = box(media(c)), at = [b.left + b.width * share[0], b.top + b.height * share[1]], under = () => (doc.elementFromPoint(...at) || doc.body).closest('.card__media');
+      if (under() !== media(c)) continue; // a corner that the turned card does not reach
+      const e = type => media(c).dispatchEvent(new win.PointerEvent(type, { pointerType: 'mouse', clientX: at[0], clientY: at[1] }));
+      e('pointerenter'); done(row); e('pointermove'); done(row); if (under() === media(c)) covered++; else { slipped++; e('pointerleave'); }
+      T.eq(c.classList.contains('is-lit'), true, width + 'px, ' + media(c).dataset.title + ' at ' + share);
+      doc.body.dispatchEvent(new win.PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true, clientX: at[0], clientY: 5 }));
+      T.eq(c.classList.contains('is-lit'), false, 'the mouse is gone: it goes back'); done(row);
+    }
+  }
+  T.assert(covered > 100 && slipped < covered / 4, 'corners that it covers and that it leaves: ' + [covered, slipped]);
+});
+// A row to swipe cuts off what reaches out of it.
+T.test('rows: the glow of the middle card has room', async () => {
+  const { win, doc } = await T.openSite(PHONE), group = $$(doc, '.row__group')[0], wall = $(group, '.row__wall'); await bringUp(win, group);
+  const c = cardsOf(group)[0], glow = win.getComputedStyle(c, '::before').boxShadow.split(/,(?![^(]*\))/).map(s => s.match(/-?[\d.]+px/g).map(parseFloat));
+  const reach = Math.max(...glow.map(([, y, blur, spread]) => blur + spread - y)); T.assert(reach > 30, 'it glows: ' + reach);
+  T.assert(box(media(c)).top - box(wall).top >= reach, 'above the card: room ' + (box(media(c)).top - box(wall).top) + 'px, glow ' + reach + 'px');
+  T.assert(box(wall).bottom - box(media(c)).bottom >= reach, 'below it too');
+  const on = $$(group, '.row__arrows button')[1], b = box(on); T.eq(doc.elementFromPoint(b.left + b.width / 2, b.bottom - 4).closest('button'), on, 'the arrows stay free');
+  T.near(box(media(c)).top - box(on).bottom, 18, 1, 'the card stands 18px below them');
+});
+T.test('rows: leaving a card', async () => {
+  const { win, doc } = await T.openSite(WALL), row = $$(doc, '.row')[1], cards = cardsOf(row), c = cards[3], link = media(c), v = film(c); await bringUp(win, row);
+  const look = () => JSON.stringify(cards.map(x => [mtx(win, x).m43, degrees(mtx(win, media(x))), layer(win, x, '::before'), layer(win, media(x), '::after')].map(n => Math.round(n * 10)))), before = look();
+  point(win, link, 'pointerenter'); point(win, link, 'pointermove', [0.8, 0.8]);
+  await T.waitFor(() => v.currentTime > 0.2, 4000, 'it plays'); await calm(win, row);
+  T.assert(look() !== before, 'it looks different');
+  point(win, link, 'pointerleave');
+  const stopped = v.currentTime; T.eq(v.paused, true, 'the film stops at once'); await T.wait(150); T.eq(v.currentTime, stopped, 'it fades out on its last frame');
+  await calm(win, row); await T.wait(450);
+  T.eq(v.currentTime, 0, 'and rewinds'); T.eq(look(), before, 'card, edge and the others are as before');
+  T.eq(c.getAttribute('style').match(/--(rx|ry|sx)/g), null, 'nothing of the pointer is left');
+});
+T.test('rows: only one video', async () => {
+  const { win, doc } = await T.openSite(WALL), cards = $$(doc, '.row .card').slice(0, 10); await bringUp(win, $$(doc, '.row')[0]);
+  let most = 0; const look = setInterval(() => { most = Math.max(most, playing(doc).length); }, 5);
+  const quick = [], cross = async (list, pause) => { for (const c of list) { const t0 = win.performance.now(); point(win, media(c), 'pointerenter'); await T.wait(pause); point(win, media(c), 'pointerleave'); if (win.performance.now() - t0 < 110) quick.push(c); } };
+  try {
+    await cross(cards, 80);
+    T.assert(quick.length > 2 && quick.every(c => !film(c).hasAttribute('src')), 'ten cards crossed in a second load nothing, ' + quick.length + ' of them quick enough to count');
+    await cross(cards.slice(0, 4), 320); point(win, media(cards[4]), 'pointerenter'); point(win, media(cards[5]), 'pointerenter');
+    await T.waitFor(() => !film(cards[5]).paused, 3000, 'the last one plays'); await T.wait(200);
+    T.eq([most, playing(doc).length], [1, 1], 'never two at a time');
+  } finally { clearInterval(look); }
+});
+T.test('rows: reflections', async () => {
+  const { win, doc } = await T.openSite(WALL), row = $$(doc, '.row')[2], cards = cardsOf(row); await bringUp(win, row);
+  const mirrors = cards.map(c => $$(c, 'canvas')), print = c => [...c.getContext('2d').getImageData(0, 0, 54, 26).data].join();
+  T.eq(mirrors.map(m => m.length), [1, 1, 1, 1], 'one each');
+  await T.waitFor(() => mirrors.every(([m]) => Math.max(...paintOf(m)) > 0), 3000, 'painted');
+  mirrors.forEach(([m], i) => {
+    const rows = paintOf(m), a = box(m), b = box(media(cards[i]));
+    T.eq([m.width, m.height], [54, 26], 'size'); T.assert(rows[25] > 120 && rows[0] < 6, 'strong at the card, gone further away: ' + [rows[25], rows[0]].map(Math.round));
+    T.assert(Math.abs(a.width - b.width) < 6 && a.top > b.top + b.height * 0.9 && a.top < b.bottom + 6 && a.height > b.height * 0.2, 'it lies under its card: ' + [b.bottom, a.top, a.height, b.width, a.width].map(Math.round));
+  });
+  let asked = 0; const drawn = []; await T.wait(300);
+  for (const [on, name] of [[win, 'requestAnimationFrame'], [win.HTMLVideoElement.prototype, 'requestVideoFrameCallback']]) { const real = on[name]; on[name] = function (f) { asked++; return real.call(this, f); }; }
+  const draw = win.CanvasRenderingContext2D.prototype.drawImage; win.CanvasRenderingContext2D.prototype.drawImage = function (...a) { if (a[0].tagName === 'VIDEO') drawn.push(a.slice(1, 5).map(Math.round)); return draw.apply(this, a); };
+  await T.wait(300); T.eq(asked, 0, 'no frame is asked for while nothing plays');
+  const c = cards[3], [m] = mirrors[3], still = print(m), like = (a, b) => { b = b.split(','); a = a.split(','); return a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length < 2; }; // Podcast Clips, a film of 720x912: its card shows the middle 513px
+  point(win, media(c), 'pointerenter'); await T.waitFor(() => drawn.length > 3, 4000, 'it follows the film'); const first = print(m); await T.wait(700);
+  T.assert(!like(first, still) && print(m) !== first, 'and changes with it');
+  T.eq(drawn[3], [104, 666, 513, 246], 'the same part of the film that the card shows');
+  const in500 = async () => { const before = asked; await T.wait(500); return asked - before; }, once = await in500(); T.assert(once < 45, 'once for each frame: ' + once);
+  for (let i = 0; i < 3; i++) { point(win, media(c), 'pointerleave'); point(win, media(c), 'pointerenter'); await T.wait(135); }
+  await T.waitFor(() => !film(c).paused, 2000, 'left and entered three times: it plays'); const again = await in500(); T.assert(again > 4 && again < once * 1.6, 'still in one loop: ' + [once, again]);
+  point(win, media(c), 'pointerleave'); await T.wait(150); asked = 0; await T.wait(300);
+  T.eq([asked, like(print(m), still)], [0, true], 'then the picture again, and rest');
+});
+T.test('rows: swipe row', async () => {
+  const { win, doc, frame } = await T.openSite(PHONE), groups = $$(doc, '.row__group'), wall = $(groups[0], '.row__wall'), cards = cardsOf(wall); await bringUp(win, groups[0]);
+  const pose = c => mtx(win, media(c)), only = c => playing(doc).length === 1 && !film(c).paused;
+  await T.waitFor(() => only(cards[0]), 3000, 'the card in the middle plays');
+  const far = (box(cards[1]).left - box(cards[0]).left) / cards[0].offsetWidth, m = pose(cards[1]);
+  T.assert(pose(cards[0]).isIdentity, 'it stands straight in front');
+  T.near(degrees(m), -34 * far, 0.5, 'the next one is turned away'); T.near(m.m43, -130 * far, 1, 'stands further back'); T.near(m.m41, -0.06 * far * far * cards[1].offsetWidth, 1, 'and closer');
+  T.assert(layer(win, media(cards[1]), '::after') > 0.4 && layer(win, media(cards[0]), '::after') === 0 && layer(win, $(cards[1], '.card__text')) < 0.5, 'and is darker');
+  T.eq([layer(win, cards[0], '::before'), layer(win, $(cards[0], '.card__pill')), layer(win, $(cards[1], '.card__pill'))], [1, 1, 0], 'edge and Play are at the one in the middle');
+  wall.scrollTo({ left: cards[1].offsetLeft - cards[0].offsetLeft, behavior: 'instant' });
+  for (let i = 0; i < 5; i++) { wall.dispatchEvent(new win.Event('scroll')); await T.wait(90); }
+  T.eq(film(cards[1]).hasAttribute('src'), false, 'while the finger moves nothing new starts');
+  T.near(degrees(pose(cards[0])), 34 * far, 0.5, 'the cards follow the finger');
+  await T.waitFor(() => only(cards[1]), 2000, 'after that the new one plays');
+  const cut = async share => { await T.scrollToY(win, docY(win, wall) + box(wall).height * share); await T.wait(120); };
+  await cut(0.2); T.assert(only(cards[1]), '80 % in view: it plays on');
+  await cut(0.45); T.eq(film(cards[1]).paused, true, '55 % in view: it stops');
+  await T.waitFor(() => only(cardsOf(groups[1])[0]), 2000, 'the next row plays');
+  frame.style.height = '1000px'; await cut(0.35); await T.waitFor(() => only(cardsOf(groups[1])[0]), 2000, 'two rows in view: only the one closer to the middle');
+  frame.style.width = '844px'; frame.style.height = '390px'; await T.frames(win, 2); // a phone on its side is lower than a row
+  await T.scrollToY(win, docY(win, wall) - 60); await T.waitFor(() => only(cards[1]), 2000, 'a low window: enough when the row fills most of it');
+});
+T.test('rows: arrows', async () => {
+  for (const motion of ['on', 'off']) {
+    const { win, doc, frame } = await T.openSite({ ...PHONE, motion }), group = $$(doc, '.row__group')[0], cards = cardsOf(group), wall = $(group, '.row__wall'), [back, on] = $$(group, '.row__arrows button'); await bringUp(win, group);
+    const at = 'Effects ' + motion + ': ', inMiddle = i => T.waitFor(() => Math.abs(middleOf(cards[i]) - middleOf(wall)) < 2, 3000, at + 'card ' + (i + 1) + ' in the middle');
+    [back, on].forEach(b => T.assert(box(b).width >= 44 && box(b).height >= 44 && box(b).right <= 390, at + 'large enough for a thumb'));
+    const ends = b => b.getAttribute('aria-disabled') === 'true';
+    T.eq([ends(back), ends(on)], [true, false], at + 'at the start');
+    on.click(); await inMiddle(1); await T.waitFor(() => !ends(back), 1000, at + 'one card further');
+    for (let i = 0; i < 3; i++) on.click(); await inMiddle(4); // faster than the row moves: every press counts
+    on.click(); await inMiddle(5); await T.waitFor(() => ends(on), 1000, at + 'the end'); T.eq(ends(back), false, at + 'back is open');
+    on.focus(); on.click(); await T.wait(100); T.eq(doc.activeElement, on, at + 'at the end the focus stays on it'); await inMiddle(5);
+    back.click(); await inMiddle(4); await T.waitFor(() => !ends(on), 1000, at + 'on is open again');
+    wall.scrollTo({ left: cards[1].offsetLeft - cards[0].offsetLeft, behavior: 'instant' }); await inMiddle(1); await T.wait(250); on.click(); await inMiddle(2); // it goes on from where the finger left the row
+    if (motion === 'off') { on.click(); T.near(middleOf(cards[3]), middleOf(wall), 2, at + 'without gliding'); on.click(); on.click(); }
+    wall.scrollTo({ left: cards[4].offsetLeft - cards[0].offsetLeft, behavior: 'instant' }); await inMiddle(4); await T.waitFor(() => !ends(on) && !ends(back), 1000, at + 'between the ends both are open');
+    T.eq($$(doc, '.row__arrows').map(a => $$(a, 'button').map(ends).join()), ['false,false', 'true,false', 'true,false', 'true,false'], at + 'each row has its own');
+    frame.style.width = '1440px'; await T.frames(win, 2); T.eq($$(doc, '.row__arrows').filter(a => box(a).height).length, 0, at + 'none beside a whole row');
+  }
+});
+T.test('rows: tap', async () => {
+  const { win, doc } = await T.openSite(PHONE), group = $$(doc, '.row__group')[0], cards = cardsOf(group), wall = $(group, '.row__wall'); await bringUp(win, group);
+  tap(win, media(cards[1]));
+  T.eq(isOpen(doc), false, 'a neighbour does not open');
+  await T.waitFor(() => Math.abs(middleOf(cards[1]) - middleOf(wall)) < 2, 3000, 'it comes to the middle');
+  await T.wait(250); tap(win, media(cards[1]));
+  T.eq([isOpen(doc), lbv(doc).getAttribute('src'), lbv(doc).muted], [true, 'assets/video/hair-peps.mp4', false], 'the one in the middle opens');
+  key(win, doc, 'Escape'); await T.waitFor(() => lb(doc).hidden, 1000, 'closed');
+  media(cards[2]).click(); // Enter sends a click without a count
+  T.eq([isOpen(doc), lbv(doc).getAttribute('src')], [true, 'assets/video/zunari.mp4'], 'Enter opens any card at once');
+  const flat = await T.openSite({ ...PHONE, motion: 'off' });
+  tap(flat.win, card(flat.doc, 'Hair Peps')); T.eq(isOpen(flat.doc), true, 'Effects off: flat cards all open at once');
+});
+T.test('rows: from 1200px a tap opens at once, also without a mouse', async () => {
+  const { win, doc } = await T.openSite({ width: 1200, height: 800 }), c = cardsOf(doc)[4]; await bringUp(win, $$(doc, '.row')[0]);
+  point(win, media(c), 'pointerenter', [0.5, 0.5], 'touch'); await T.wait(250);
+  T.eq([c.classList.contains('is-lit'), film(c).hasAttribute('src')], [false, false], 'a finger is no mouse');
+  tap(win, media(c)); T.eq([isOpen(doc), lbv(doc).getAttribute('src')], [true, 'assets/video/brightday.mp4'], 'the player opens');
+});
+T.test('rows: crossing 1200 px while a card plays', async () => {
+  const { win, doc, frame } = await T.openSite(WALL), group = $$(doc, '.row__group')[0], cards = cardsOf(group); await bringUp(win, group);
+  const clean = () => $$(doc, '.row, .row *').filter(el => el.style.transform || el.style.opacity || el.style.perspectiveOrigin).length;
+  const resize = async (w, h) => { frame.style.width = w + 'px'; frame.style.height = h + 'px'; await T.frames(win, 3); group.scrollIntoView({ block: 'center', behavior: 'instant' }); await T.wait(500); await calm(win, group); };
+  const wall = at => { cards.forEach((c, i) => { const k = i - 2.5; T.near(mtx(win, c).m43, k * k * 352 / 36, 0.5, at + 'nearness'); T.near(degrees(mtx(win, media(c))), -k * 7, 0.2, at + 'turn'); }); };
+  const swipe = at => { const i = cards.findIndex(c => Math.abs(middleOf(c) - middleOf(group)) < 3); T.assert(i >= 0, at + 'one card in the middle'); T.assert(mtx(win, media(cards[i])).isIdentity && mtx(win, cards[i]).m43 === 0, at + 'it stands straight'); T.assert(Math.abs(degrees(mtx(win, media(cards[i ? i - 1 : 1])))) > 30, at + 'its neighbour is turned'); };
+  const good = at => { T.assert(playing(doc).length <= 1, at + 'at most one film'); T.eq(clean(), 0, at + 'nothing left behind'); T.eq(cards.map(c => op(win, media(c))), Array(6).fill('1'), at + 'every card is there'); };
+  point(win, media(cards[4]), 'pointerenter'); point(win, media(cards[4]), 'pointermove', [0.9, 0.9]); await T.waitFor(() => !film(cards[4]).paused, 3000, 'one plays');
+  await resize(1024, 900); swipe('1024px: '); good('1024px: '); T.eq([film(cards[4]).paused, cards[4].classList.contains('is-lit')], [true, false], 'the one of the mouse is let go');
+  await resize(1440, 900); wall('1440px again: '); good('1440px again: '); T.eq(playing(doc).length, 0, 'no mouse, no film');
+  await resize(844, 390); swipe('844x390: '); good('844x390: ');
+  await resize(390, 844); swipe('390x844: '); good('390x844: ');
+});
+T.test('rows: Effects off', async () => {
+  let { win, doc } = await T.openSite(WALL), row = $$(doc, '.row')[0], cards = cardsOf(row), c = cards[1]; await bringUp(win, row);
+  const flat = () => [...cards, ...cards.map(media)].every(el => win.getComputedStyle(el).transform === 'none');
+  point(win, media(c), 'pointerenter'); point(win, media(c), 'pointermove', [0.9, 0.9]); await T.waitFor(() => !film(c).paused, 3000, 'it plays');
+  theSwitch(doc).click(); await T.frames(win, 2);
+  T.eq([flat(), playing(doc).length, layer(win, c, '::before'), c.classList.contains('is-lit')], [true, 0, 0, false], 'flat, still, no edge');
+  T.eq(cards.map(x => layer(win, media(x), '::after')), Array(6).fill(0), 'none is darker');
+  const m = box($(c, '.mirror')), b = box(media(c)); T.assert(Math.abs(m.top - b.bottom - 4) < 2 && Math.abs(m.width - b.width) < 1, 'the reflection stays under its card');
+  point(win, media(c), 'pointerleave'); point(win, media(c), 'pointerenter'); await T.wait(300); T.eq([flat(), playing(doc).length], [true, 0], 'the mouse changes nothing');
+  point(win, media(c), 'pointerleave'); theSwitch(doc).click(); await calm(win, row);
+  T.near(degrees(mtx(win, media(cards[0]))), 17.5, 0.2, 'on again: the wall is back');
+  point(win, media(c), 'pointerenter'); await T.waitFor(() => !film(c).paused, 3000, 'and plays under the mouse');
+  ({ win, doc } = await T.openSite(PHONE)); row = $$(doc, '.row__group')[0]; cards = cardsOf(row); await bringUp(win, row);
+  await T.waitFor(() => !film(cards[0]).paused, 3000, 'a row to swipe plays'); theSwitch(doc).click(); await T.frames(win, 2);
+  T.eq([flat(), playing(doc).length], [true, 0], 'flat and still'); T.eq(layer(win, $(cards[1], '.card__text')), 1, 'every text is clear');
+  theSwitch(doc).click(); await T.waitFor(() => !film(cards[0]).paused, 3000, 'on again: the middle plays without a touch');
+  localStorage.removeItem('lv-effects');
+});
+T.test('rows: data saver', async () => {
+  const saver = win => Object.defineProperty(win.navigator, 'connection', { configurable: true, value: { saveData: true } });
+  let { win, doc } = await T.openSite(WALL); saver(win); const c = cardsOf(doc)[1]; await bringUp(win, $$(doc, '.row')[0]);
+  point(win, media(c), 'pointerenter'); await T.wait(400);
+  T.eq([film(c).hasAttribute('src'), c.classList.contains('is-lit')], [false, true], 'the card comes forward, its film stays away');
+  tap(win, media(c)); T.eq([isOpen(doc), lbv(doc).getAttribute('src'), lbv(doc).muted], [true, 'assets/video/hair-peps.mp4', false], 'a click still opens the player with sound');
+  ({ win, doc } = await T.openSite(PHONE)); saver(win); await bringUp(win, $$(doc, '.row__group')[0]); await T.wait(500);
+  T.eq($$(doc, '.row .card__video[src]').length, 0, 'a row to swipe loads no film');
+});
+T.test('lightbox: everything behind stands still', async () => {
+  let { win, doc } = await T.openSite(WALL), c = cardsOf(doc)[1], v = film(c); await bringUp(win, $$(doc, '.row')[0]);
+  const shut = async () => { key(win, doc, 'Escape'); await T.waitFor(() => lb(doc).hidden, 1500, 'closed'); };
+  point(win, media(c), 'pointerenter'); await T.waitFor(() => v.currentTime > 0.3, 4000, 'a card plays');
+  tap(win, media(c)); const at = v.currentTime; await T.wait(500);
+  T.eq([isOpen(doc), v.paused, playing(doc).length], [true, true, 0], 'behind the player nothing plays'); T.near(v.currentTime, at, 0.05, 'the film of the card waits');
+  await shut(); await T.waitFor(() => !v.paused, 1500, 'the pointer is still on it: it goes on'); T.assert(v.currentTime >= at - 0.05, 'from there');
+  tap(win, media(c)); point(win, media(c), 'pointerleave'); await shut(); await T.wait(300);
+  T.eq(playing(doc).length, 0, 'the pointer has left: nothing goes on');
+  point(win, media(c), 'pointerenter'); tap(win, media(c)); await T.wait(400); T.eq(playing(doc).length, 0, 'a click before the film has begun: it does not begin behind the player');
+  await shut(); await T.waitFor(() => !v.paused, 1500, 'but afterwards');
+  ({ win, doc } = await T.openSite(PHONE)); c = cardsOf(doc)[0]; v = film(c); await bringUp(win, $$(doc, '.row__group')[0]);
+  await T.waitFor(() => !v.paused, 3000, 'the middle card plays'); tap(win, media(c)); T.eq([isOpen(doc), v.paused], [true, true], 'the player opens, the card stops');
+  $(doc, '.row__wall').dispatchEvent(new win.Event('scroll')); await T.wait(300); T.eq(playing(doc).length, 0, 'nothing starts behind it');
+  await shut(); await T.waitFor(() => !v.paused, 1500, 'then it goes on');
+});
+
 // The film of the first screen comes before pictures that nobody sees yet.
 const ONLY_IN_ROWS = /scene\/(row|contact)|thumbs\/((steam-brush|hair-peps|luneva|brightday|aurelle|salmon-recipe|eureka-app|betterblend|podcast-clips)-|.*-720)/;
 T.test('pictures: the first screen comes first', async () => {
@@ -984,7 +1298,6 @@ T.test('cards: Ctrl-click falls through to the MP4 link', async () => {
 /* ---------- How I Work page ---------- */
 const HOW = { page: 'how-i-work.html' };
 const PLAYERS = 8; // the reel tile, four clips, three openings
-const box = el => el.getBoundingClientRect();
 const players = doc => $$(doc, '[data-videos]');
 const player = (doc, file) => players(doc).find(a => a.getAttribute('href') === 'assets/video/' + file);
 const menuLink = (doc, text) => $$(doc, '.nav__link').find(a => a.textContent === text);
