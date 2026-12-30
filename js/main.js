@@ -217,11 +217,12 @@
     video.pause();
     if (canvas) paint(canvas, $('.card__poster', card));
   }
-  // While a film plays, its reflection gets every new frame.
+  // While a film plays, its reflection gets every new frame. A paused film keeps its last request, so only the newest loop goes on.
+  let reflecting = 0;
   function reflect(video) {
-    const canvas = $('.mirror', video.closest('.card'));
+    const canvas = $('.mirror', video.closest('.card')), mine = ++reflecting;
     const step = () => {
-      if (video.paused) return;
+      if (mine !== reflecting || video.paused) return;
       paint(canvas, video);
       if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(step);
       else requestAnimationFrame(step);
