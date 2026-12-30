@@ -5,6 +5,19 @@ const op = (win, el) => win.getComputedStyle(el).opacity;
 const mtx = (win, el, pseudo) => new win.DOMMatrix(win.getComputedStyle(el, pseudo).transform);
 const docY = (win, el) => el.getBoundingClientRect().top + win.scrollY;
 const key = (win, doc, k, extra = {}) => doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
+const WIDE = [[1024, 650], [1024, 768], [1280, 600], [1366, 650], [1366, 768], [1440, 900], [1536, 730], [1920, 950], [1920, 1080], [2560, 1080]];
+const TALL = [[360, 616], [390, 664], [390, 844], [768, 1024], [683, 650], [960, 950]];
+const NIGHT = { ink: 'rgb(5, 7, 11)', white: 'rgb(244, 247, 252)', silver: 'rgb(195, 204, 217)', steel: 'rgb(127, 140, 160)', ice: 'rgb(143, 176, 255)', blue: 'rgb(47, 107, 255)' };
+const nums = s => s.match(/[\d.]+/g).map(Number);
+const lum = rgb => rgb.slice(0, 3).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
+  .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const addMain = (doc, onload) => new Promise(resolve => {
+  const s = doc.createElement('script');
+  s.src = '/js/main.js'; s.onload = () => { if (onload) onload(); resolve(); };
+  doc.body.appendChild(s);
+});
+const theSwitch = doc => $(doc, '.nav__menu .switch');
 const SHOWN = '.reveal, .hero__label, .hero__tagline, .hero__actions, .hero__media';
 
 T.test('classes: js and anim are set when motion is on', async () => {
@@ -26,13 +39,116 @@ T.test('failsafe: without main.js the page shows fully after 3 s', async () => {
   for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
   for (const el of $$(doc, '.hero__word-inner')) T.eq(win.getComputedStyle(el).transform, 'none', 'name shown');
 });
-T.test('failsafe: dropping anim reveals everything, and main.js never re-adds it', async () => {
+T.test('failsafe: dropping anim reveals everything, and only the switch sets it again', async () => {
   const { win, doc } = await T.openSite();
   doc.documentElement.classList.remove('anim');
   await T.frames(win);
   for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
+  await T.scrollToY(win, 600); await T.wait(300);
+  T.assert(!doc.documentElement.classList.contains('anim'), 'scrolling does not bring it back');
   const src = await (await fetch('/js/main.js')).text();
-  T.assert(!/classList\.(add|toggle)\([^)]*['"]anim['"]/.test(src), 'main.js never adds anim');
+  T.eq((src.match(/classList\.(add|toggle)\([^)]*['"]anim['"]/g) || []).length, 1, 'places in main.js that set it');
+});
+// A phone on a slow line: the failsafe has already shown the page when the script arrives.
+T.test('failsafe: a late main.js leaves the page still, and the switch says so', async () => {
+  localStorage.removeItem('lv-effects');
+  const { win, doc } = await T.openSite({ strip: 'main' }), c = doc.documentElement.classList;
+  await T.wait(3200);
+  T.assert(!c.contains('js') && !c.contains('anim'), 'the failsafe has fired');
+  await addMain(doc); await T.frames(win);
+  T.eq([c.contains('js'), c.contains('anim'), theSwitch(doc).getAttribute('aria-checked')], [true, false, 'false'], 'js, anim, switch');
+  T.eq(localStorage.getItem('lv-effects'), null, 'nothing is stored');
+  theSwitch(doc).click();
+  T.eq([c.contains('anim'), theSwitch(doc).getAttribute('aria-checked')], [true, 'true'], 'a press turns Effects on');
+  localStorage.removeItem('lv-effects');
+});
+
+/* ---------- The Effects switch ---------- */
+T.test('effects: where the choice comes from', async () => {
+  const html = await (await fetch('/index.html')).text(), script = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+  const chosen = ({ search = '', stored = null, reduce = false, storage = { getItem: k => (k === 'lv-effects' ? stored : 'on') } }) => {
+    const set = new Set(), classList = { add: x => set.add(x), remove: () => {} };
+    new Function('location', 'localStorage', 'matchMedia', 'document', 'setTimeout', script)(
+      { search }, storage, q => ({ matches: q === '(prefers-reduced-motion: reduce)' && reduce }), { documentElement: { classList } }, () => {});
+    T.assert(set.has('js'), 'js is always set');
+    return set.has('anim');
+  };
+  const refused = { getItem() { throw new Error('storage is blocked'); } };
+  for (const [want, given] of [
+    [true, {}], [false, { reduce: true }],
+    [true, { stored: 'on', reduce: true }], [false, { stored: 'off' }],
+    [true, { search: '?motion=on', stored: 'off', reduce: true }], [false, { search: '?motion=off', stored: 'on' }], [true, { search: '?a=b&motion=on', reduce: true }],
+    [true, { stored: 'maybe' }], [false, { stored: 'maybe', reduce: true }], [true, { search: '?motion=only', stored: null }], [false, { search: '?emotion=on', reduce: true }],
+    [true, { storage: refused }], [false, { storage: refused, reduce: true }],
+  ]) T.eq(chosen(given), want, JSON.stringify({ ...given, storage: given.storage && 'refused' }));
+});
+T.test('effects: the switch works at once, and the other page remembers it', async () => {
+  localStorage.removeItem('lv-effects');
+  const { win, doc } = await T.openSite(), s = theSwitch(doc), c = doc.documentElement.classList, told = [];
+  doc.addEventListener('effects', e => told.push(e.detail));
+  const at = () => [c.contains('anim'), s.getAttribute('aria-checked'), localStorage.getItem('lv-effects')];
+  T.eq(at(), [true, 'true', null], 'before');
+  s.click(); T.eq(at(), [false, 'false', 'off'], 'off');
+  for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible at once: ' + el.className);
+  s.click(); T.eq(at(), [true, 'true', 'on'], 'on');
+  s.click(); T.eq(told, [false, true, false], 'the page is told each time');
+  const other = await T.openSite({ page: 'how-i-work.html', motion: null });
+  T.eq([other.doc.documentElement.classList.contains('anim'), theSwitch(other.doc).getAttribute('aria-checked')], [false, 'false'], 'How I Work starts as chosen');
+  localStorage.setItem('lv-effects', 'on');
+  T.eq((await T.openSite({ page: 'how-i-work.html', motion: null })).doc.documentElement.classList.contains('anim'), true, 'and the other way round');
+  localStorage.removeItem('lv-effects');
+});
+T.test('effects: turned on, nothing in view disappears', async () => {
+  // As high as this window: for an observer in a frame, the lower edge is that of the window around it.
+  const { win, doc } = await T.openSite({ motion: 'off', height: innerHeight });
+  const heading = $(doc, '#work .section__title');
+  await T.scrollToY(win, docY(win, heading) - win.innerHeight + 60); // in the last tenth of the window, where nothing is revealed yet
+  T.eq(heading.classList.contains('is-visible'), false, 'not revealed by scrolling');
+  theSwitch(doc).click(); await T.wait(700);
+  T.eq([op(win, heading), box(heading).top < win.innerHeight], ['1', true], 'the heading at the lower edge');
+  T.eq(op(win, $(doc, '.contact__cta')), '0', 'what lies further down waits');
+  localStorage.removeItem('lv-effects');
+});
+T.test('effects: turned off, a running preview stops', async () => {
+  const { win, doc } = await T.openSite(), a = card(doc, 'Zunari');
+  enter(win, a);
+  await T.waitFor(() => a.closest('.card').classList.contains('is-previewing'), 3000, 'previewing');
+  theSwitch(doc).click();
+  T.eq([$(a, 'video').paused, a.closest('.card').classList.contains('is-previewing')], [true, false], 'stopped');
+  leave(win, a); enter(win, a); await T.wait(250);
+  T.eq($(a, 'video').paused, true, 'and none starts');
+  theSwitch(doc).click(); leave(win, a); enter(win, a);
+  await T.waitFor(() => a.closest('.card').classList.contains('is-previewing'), 3000, 'turned on, they work again');
+  localStorage.removeItem('lv-effects');
+});
+T.test('effects: a blocked storage does not stop the switch', async () => {
+  const { win, doc } = await T.openSite(), errors = [];
+  win.addEventListener('error', e => errors.push(e.message));
+  Object.defineProperty(win, 'localStorage', { configurable: true, get() { throw new win.DOMException('blocked', 'SecurityError'); } });
+  theSwitch(doc).click();
+  T.eq([doc.documentElement.classList.contains('anim'), theSwitch(doc).getAttribute('aria-checked')], [false, 'false'], 'off');
+  T.eq(errors, [], 'errors');
+});
+// The first screen and the rows have other heights with and without Effects. The browser's own scroll
+// anchoring is off here, because Safari has none.
+T.test('effects: the switch keeps the place', async () => {
+  const { win, doc } = await T.openSite();
+  const style = doc.createElement('style');
+  style.textContent = '* { overflow-anchor: none } html.anim #home { padding-bottom: 700px } html:not(.anim) #work { padding-bottom: 300px }';
+  doc.head.appendChild(style);
+  for (const [where, y] of [['Contact', () => docY(win, $(doc, '#contact')) - 64], ['the end', () => 1e6], ['the middle of Work', () => docY(win, $(doc, '#work')) + 500]]) {
+    await T.scrollToY(win, y());
+    const mark = where === 'the middle of Work' ? $$(doc, '#work .grid')[0] : $(doc, '#contact');
+    const before = box(mark).top;
+    for (const to of ['off', 'on']) {
+      theSwitch(doc).click(); await T.frames(win, 2);
+      T.near(box(mark).top, before, 2, where + ', turned ' + to);
+    }
+  }
+  await T.scrollToY(win, 0);
+  theSwitch(doc).click(); await T.frames(win, 2);
+  T.eq(win.scrollY, 0, 'at the top it stays at the top');
+  localStorage.removeItem('lv-effects');
 });
 // main.js that starts and then throws (here like Safari 13, which has no
 // MediaQueryList.addEventListener) must leave the failsafe armed, so the page still shows.
@@ -42,7 +158,7 @@ T.test('failsafe: main.js that throws during setup still lets the page show', as
   const errors = [];
   win.addEventListener('error', e => { errors.push(e.message); e.preventDefault(); });
   T.assert(doc.documentElement.classList.contains('anim'), 'failsafe not fired yet');
-  const s = doc.createElement('script'); s.src = '/js/main.js'; doc.body.appendChild(s);
+  addMain(doc);
   await T.waitFor(() => errors.length > 0, 2000, 'main.js threw');
   await T.wait(3300);
   T.assert(!doc.documentElement.classList.contains('anim'), 'anim removed by the failsafe');
@@ -59,6 +175,7 @@ T.test('no-JS: complete page, MP4 links, nav links in a row on phones', async ()
   for (const a of links) T.assert(/^assets\/video\/[a-z0-9-]+\.mp4$/.test(a.getAttribute('href')), 'mp4 href');
   for (const el of $$(doc, SHOWN)) T.eq(op(win, el), '1', 'visible: ' + el.className);
   T.eq(win.getComputedStyle($(doc, '.nav__toggle')).display, 'none', 'no hamburger');
+  T.eq([theSwitch(doc), $(doc, '.contact__copy')].map(b => win.getComputedStyle(b).display), ['none', 'none'], 'no button that needs the script');
   T.assert($(doc, '.nav__link[href="#contact"]').getBoundingClientRect().width > 0, 'links shown');
   T.eq(root.scrollWidth, root.clientWidth, 'no horizontal overflow');
 });
@@ -90,37 +207,41 @@ T.test('stripped preview: writes only pages of this folder', async () => {
   frame.remove();
   T.eq(title, 'Portfolio without scripts', 'the empty preview stays');
 });
-T.test('no-JS: the five menu links fit one row on a phone from 360px up', async () => {
+T.test('no-JS: the four menu links fit one row on a phone from 360px up', async () => {
   for (const page of ['index.html', 'how-i-work.html']) {
     const { win, doc } = await T.openSite({ page, strip: 'scripts', width: 360 });
     doc.documentElement.style.scrollbarWidth = 'none'; // a phone's scrollbar takes no room
     T.eq(doc.documentElement.clientWidth, 360, 'the whole width');
     const links = $$(doc, '.nav__link').map(a => a.getBoundingClientRect());
-    T.eq(links.map(b => b.top), Array(5).fill(links[0].top), page + ', one row');
-    T.assert(links[4].right <= 340, page + ', the last link ends at ' + links[4].right);
+    T.eq(links.map(b => b.top), Array(4).fill(links[0].top), page + ', one row');
+    T.assert(links[3].right <= 340, page + ', the last link ends at ' + links[3].right);
     T.near(parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop), $(doc, '.nav').getBoundingClientRect().height, 0.5, page + ', anchors land below the bar');
   }
 });
 T.test('nav: backdrop fades in after 40px of scrolling', async () => {
   const { win, doc } = await T.openSite();
-  const nav = $(doc, '.nav'), backdrop = () => win.getComputedStyle(nav, '::before').opacity;
+  const nav = $(doc, '.nav'), backdrop = () => win.getComputedStyle(nav, '::before').opacity === win.getComputedStyle(nav, '::after').opacity && win.getComputedStyle(nav, '::before').opacity;
   await T.scrollToY(win, 41); T.assert(nav.classList.contains('is-scrolled'), 'at 41');
-  await T.wait(500); T.eq(backdrop(), '1', 'backdrop shown');
+  await T.wait(500); T.eq(backdrop(), '1', 'ground and fade shown');
   await T.scrollToY(win, 39); T.assert(!nav.classList.contains('is-scrolled'), 'at 39');
   await T.wait(500); T.eq(backdrop(), '0', 'backdrop hidden');
 });
-// The muted links must stay readable (WCAG AA, 4.5:1) with the darkest content, black, scrolled
-// under the frosted backdrop.
-T.test('nav: muted links keep 4.5:1 contrast over black content', async () => {
-  const { win, doc } = await T.openSite();
-  const nums = s => s.match(/[\d.]+/g).map(Number);
-  const lum = rgb => rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
-    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-  const [r, g, b, a = 1] = nums(win.getComputedStyle($(doc, '.nav'), '::before').backgroundColor);
-  const back = lum([r, g, b].map(c => c * a));
-  const text = lum(nums(win.getComputedStyle($(doc, '.nav__link:not(.is-active)')).color).slice(0, 3));
-  const ratio = (back + 0.05) / (text + 0.05);
-  T.assert(ratio >= 4.5, 'contrast ' + ratio.toFixed(2) + ':1');
+// The links must stay readable (WCAG AA, 4.5:1) with the brightest content, white, scrolled under the menu.
+T.test('nav: nothing shines through', async () => {
+  for (const page of ['index.html', 'how-i-work.html']) {
+    const { win, doc } = await T.openSite({ page });
+    await T.scrollToY(win, 300); await T.wait(500);
+    const nav = $(doc, '.nav'), ground = win.getComputedStyle(nav, '::before'), fade = win.getComputedStyle(nav, '::after');
+    T.eq([box(nav).top, box(nav).height, ground.top, ground.height, ground.backgroundImage], [0, 64, '0px', '64px', 'none'], 'one solid ground from 0 to 64px');
+    const [r, g, b, a = 1] = nums(ground.backgroundColor), alpha = a * +ground.opacity;
+    T.assert(alpha >= 0.97, 'the ground covers ' + alpha);
+    T.eq([fade.top, fade.height, fade.pointerEvents], ['64px', '26px', 'none'], 'the fade below it');
+    const worst = [r, g, b].map(c => c * alpha + 255 * (1 - alpha));
+    for (const el of $$(doc, '.nav__brand, .nav__link, .switch')) {
+      const ratio = contrast(nums(win.getComputedStyle(el).color), worst);
+      T.assert(ratio >= 4.5, page + ', ' + el.textContent.trim() + ': ' + ratio.toFixed(2) + ':1');
+    }
+  }
 });
 T.test('progress bar follows the scroll position', async () => {
   const { win, doc } = await T.openSite();
@@ -141,7 +262,7 @@ T.test('nav: active link and underline follow the section in view', async () => 
   T.near(mtx(win, ind).e, link.offsetLeft, 1, 'underline x');
   T.near(mtx(win, ind).a, link.offsetWidth / 100, 0.02, 'underline width');
 });
-T.test('nav: scrolling marks the four sections and never the link to another page', async () => {
+T.test('nav: scrolling marks the sections in page order, never How I Work, and nothing on the first screen', async () => {
   const { win, doc } = await T.openSite({ motion: 'off' });
   const seen = [], end = doc.documentElement.scrollHeight - win.innerHeight;
   for (let y = 0; y < end + 300; y += 300) {
@@ -150,14 +271,21 @@ T.test('nav: scrolling marks the four sections and never the link to another pag
     if (seen[seen.length - 1] !== active) seen.push(active);
     T.eq($(doc, '.nav__link[href="how-i-work.html"]').getAttribute('aria-current'), null, 'other page at ' + y + 'px');
   }
-  T.eq(seen, ['#home', '#about', '#work', '#contact'], 'active links from top to bottom');
+  T.eq(seen, ['', ...$$(doc, 'main > section[id]').slice(1).map(s => '#' + s.id)], 'active links from top to bottom');
+  T.eq([...seen].sort(), ['', '#about', '#contact', '#work'], 'all of them');
 });
-// So low that the first section starts below the line where a section becomes active.
-T.test('nav: in a very low window the script still runs and Home is active', async () => {
-  const { win, doc } = await T.openSite({ height: 120 });
-  T.assert($(doc, '#home').getBoundingClientRect().top > win.innerHeight * 0.4, 'Home starts below the line');
-  T.eq(win.__lv, true, 'main.js ran');
-  T.eq($$(doc, '.nav__link.is-active').map(a => a.textContent), ['Home'], 'active link');
+T.test('nav: the first screen marks nothing', async () => {
+  for (const height of [800, 200]) {
+    const { win, doc } = await T.openSite({ height });
+    T.eq(win.__lv, true, 'main.js ran');
+    T.eq($$(doc, '.nav__link.is-active, .nav__link[aria-current]').length, 0, height + 'px high, marked links');
+    await T.wait(500); T.eq(op(win, $(doc, '.nav__indicator')), '0', height + 'px high, underline');
+  }
+  const { win, doc } = await T.openSite();
+  await T.scrollToY(win, docY(win, $(doc, '#work'))); await T.wait(500);
+  T.eq(op(win, $(doc, '.nav__indicator')), '1', 'the underline comes with Work');
+  await T.scrollToY(win, 0); await T.wait(500);
+  T.eq(op(win, $(doc, '.nav__indicator')), '0', 'and goes again');
 });
 T.test('nav: Contact is active at the bottom of a tall window', async () => {
   const { win, doc } = await T.openSite({ height: 1200 });
@@ -167,7 +295,7 @@ T.test('nav: Contact is active at the bottom of a tall window', async () => {
 T.test('about: the line to How I Work looks like the contact links', async () => {
   const { win, doc } = await T.openSite();
   const color = s => win.getComputedStyle($(doc, s)).color;
-  T.eq(color('.about__more a'), 'rgb(37, 99, 235)', 'accent');
+  T.eq(color('.about__more a'), NIGHT.ice, 'ice');
   T.eq(color('.about__more a'), color('.contact__line a'), 'same as the contact links');
 });
 T.test('reveal: elements reveal once and stay revealed', async () => {
@@ -201,14 +329,61 @@ T.test('services fade in one after another, 120 ms apart', async () => {
   await T.waitFor(() => ul.classList.contains('is-visible'), 1500, 'visible');
   T.eq($$(doc, '.services__item').map(li => li.style.getPropertyValue('--delay')), ['0ms', '120ms', '240ms', '360ms'], 'delays');
 });
-T.test('contact: underline draws from the left when the heading enters', async () => {
-  const { win, doc } = await T.openSite();
-  const u = $(doc, '.contact__underline');
-  T.near(mtx(win, u, '::after').a, 0, 0.01, 'not drawn yet');
-  T.eq(win.getComputedStyle(u, '::after').transformOrigin.split(' ')[0], '0px', 'from the left');
-  await T.scrollToY(win, doc.documentElement.scrollHeight);
-  await T.wait(1500);
-  T.near(mtx(win, u, '::after').a, 1, 0.01, 'drawn');
+
+/* ---------- Contact ---------- */
+const clipboard = (win, value) => Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value });
+const copyParts = doc => ['.contact__copy', '.contact [role="status"]'].map(s => $(doc, s).textContent.trim());
+T.test('contact: Copy email', async () => {
+  for (const page of ['index.html', 'how-i-work.html']) {
+    const { win, doc } = await T.openSite({ page }), copied = [];
+    clipboard(win, { writeText: async text => { copied.push(text); } });
+    const width = box($(doc, '.contact__copy')).width;
+    $(doc, '.contact__copy').click(); await T.wait(50);
+    T.eq(copied, ['leufard3377@gmail.com'], 'the address');
+    T.eq(copyParts(doc), ['Copied', 'Email address copied'], 'the button and the message');
+    T.near(box($(doc, '.contact__copy')).width, width, 0.5, 'the button keeps its width');
+    await T.wait(1200); $(doc, '.contact__copy').click();   // pressed again meanwhile
+    await T.wait(1200); T.eq(copyParts(doc)[0], 'Copied', 'two seconds from the last press');
+    await T.wait(1000); T.eq(copyParts(doc), ['Copy email', ''], 'back again');
+  }
+});
+T.test('contact: Copy email without a clipboard selects the address', async () => {
+  for (const [name, value] of [['missing', undefined], ['refused', { writeText: () => Promise.reject(new Error('no')) }]]) {
+    const { win, doc } = await T.openSite(), errors = [];
+    win.addEventListener('error', e => errors.push(e.message));
+    win.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+    clipboard(win, value);
+    $(doc, '.contact__copy').click(); await T.wait(50);
+    T.eq(win.getSelection().toString(), 'leufard3377@gmail.com', name + ': selected');
+    T.eq(copyParts(doc), ['Copy email', 'Press Ctrl+C to copy'], name + ': the message');
+    const status = $(doc, '.contact [role="status"]');
+    T.assert(box(status).width > 100 && win.getComputedStyle(status).clipPath === 'none', name + ': everyone can see it');
+    T.eq(errors, [], name + ': errors');
+  }
+});
+T.test('contact: the year follows the calendar', async () => {
+  const year = async now => {
+    const { win, doc } = await T.openSite({ strip: 'main' });
+    if (now) win.Date.prototype.getFullYear = () => now;
+    await addMain(doc);
+    return $(doc, '[data-year]').textContent;
+  };
+  T.eq([await year(), await year(2031), await year(1999)], [String(Math.max(2026, new Date().getFullYear())), '2031', '2026'], 'today, 2031, a wrong clock');
+});
+// The line and its light belong to the picture behind the block.
+T.test('contact: every text stands above the bright line', async () => {
+  const picture = new Image(); picture.src = '/assets/img/scene/contact.webp'; await picture.decode();
+  const c = document.createElement('canvas'); c.width = 1; c.height = 540;
+  const x = c.getContext('2d'); x.drawImage(picture, 0, 0, 1, 540);
+  const rows = [...Array(540).keys()].map(y => lum(x.getImageData(0, y, 1, 1).data)), line = rows.indexOf(Math.max(...rows)) / 540;
+  for (const page of ['index.html', 'how-i-work.html']) for (const [width, height] of [...WIDE, ...TALL]) {
+    const { win, doc } = await T.openSite({ page, width, height, motion: 'off' }), at = page + ' ' + width + 'x' + height;
+    const b = box($(doc, '#contact')), css = win.getComputedStyle($(doc, '#contact')), scale = Math.max(b.width / 1920, b.height / 1080);
+    T.assert(css.backgroundImage.includes('contact.webp') && css.backgroundSize === 'cover' && css.backgroundPosition === '50% 100%', at + ': the picture, ' + css.backgroundPosition);
+    const y = b.bottom - (1 - line) * 1080 * scale, low = Math.max(...$$(doc, '#contact h2, #contact a, #contact button').map(el => box(el).bottom));
+    T.assert(low < y - 8, at + ': the last text ends at ' + low.toFixed(0) + ', the line at ' + y.toFixed(0));
+    T.assert(box($(doc, 'footer p')).bottom <= b.bottom && box($(doc, 'footer p')).top > y + 20, at + ': the footer stands on the floor');
+  }
 });
 // Print / Save as PDF must include every section, scrolled to or not: the page's print rules,
 // applied on screen, take a fresh page to its final state.
@@ -229,7 +404,17 @@ T.test('print: sections not yet scrolled to still print', async () => {
     T.eq(op(win, el), '1', 'shown: ' + el.className);
     T.eq(win.getComputedStyle(el).transform, 'none', 'in place: ' + el.className);
   }
-  T.near(mtx(win, $(doc, '.contact__underline'), '::after').a, 1, 0.01, 'underline drawn');
+});
+T.test('print: dark text on white', async () => {
+  for (const page of ['index.html', 'how-i-work.html']) {
+    const { win, doc } = await T.openSite({ page });
+    applyPrintRules(doc);
+    T.eq(win.getComputedStyle(doc.body).backgroundColor, 'rgb(255, 255, 255)', 'the paper');
+    T.eq(win.getComputedStyle($(doc, '#contact')).backgroundImage, 'none', 'no night picture behind text');
+    const weak = $$(doc, 'h1, h2, h3, h4, p, a, li, figcaption, th, td').filter(el => el.textContent.trim() && !el.closest('.lightbox, .btn, .skip-link'))
+      .filter(el => contrast(nums(win.getComputedStyle(el).color), [255, 255, 255]) < 4.5).map(el => el.textContent.trim().slice(0, 30));
+    T.eq(weak, [], page + ', texts under 4.5:1');
+  }
 });
 T.test('phone menu: opens, and closes on a link tap, a second tap and Esc', async () => {
   const { win, doc } = await T.openSite({ width: 375 });
@@ -243,6 +428,21 @@ T.test('phone menu: opens, and closes on a link tap, a second tap and Esc', asyn
   btn.click(); key(win, doc, 'Escape');
   T.assert(!nav.classList.contains('is-open'), 'closed by Esc');
   T.eq(doc.activeElement, btn, 'focus back on the button');
+});
+T.test('phone menu: the switch is inside it', async () => {
+  for (const page of ['index.html', 'how-i-work.html']) {
+    const { win, doc } = await T.openSite({ page, width: 390 }), s = theSwitch(doc);
+    T.eq(win.getComputedStyle(s).visibility, 'hidden', 'closed: not there');
+    $(doc, '.nav__toggle').click(); await T.wait(500);
+    T.eq(win.getComputedStyle(s).visibility, 'visible', 'open: there');
+    T.assert(box(s).height >= 44, 'high enough for a thumb: ' + box(s).height);
+    const hit = doc.elementFromPoint(box(s).left + box(s).width / 2, box(s).top + box(s).height / 2);
+    T.assert(s.contains(hit), 'nothing lies on it');
+    s.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true })); s.click();
+    T.assert($(doc, '.nav').classList.contains('is-open'), 'the menu stays open');
+    T.eq(s.getAttribute('aria-checked'), 'false', 'switched');
+  }
+  localStorage.removeItem('lv-effects');
 });
 // iOS sends no click for a tap on plain content, so a touch outside closes the menu on pointerdown.
 T.test('phone menu: a tap on the brand or outside the menu closes it', async () => {
@@ -263,6 +463,7 @@ T.test('resizing to desktop with the phone menu open resets it and realigns the 
   await T.frames(win, 3); await T.wait(800);
   T.assert(!$(doc, '.nav').classList.contains('is-open'), 'menu reset');
   T.eq($(doc, '.nav__toggle').getAttribute('aria-expanded'), 'false', 'aria reset');
+  await T.scrollToY(win, docY(win, $(doc, '#work'))); await T.wait(800);
   const link = $(doc, '.nav__link.is-active'), ind = $(doc, '.nav__indicator');
   T.near(mtx(win, ind).e, link.offsetLeft, 1, 'underline x');
   T.near(mtx(win, ind).a, link.offsetWidth / 100, 0.02, 'underline width');
@@ -293,8 +494,6 @@ T.test('hero: words 100 ms apart; label, tagline, buttons at 500/580/660 ms; pho
 T.test('rotator: stop the scroll → tell a story → sell → connect → wraps, every 2.5 s', async () => {
   const { win, doc } = await T.openSite();
   T.eq(phrase(doc), 'stop the scroll', 'first');
-  T.eq(win.getComputedStyle($(doc, '.rotator__item.is-active .accent')).color, 'rgb(37, 99, 235)', 'phrase in accent');
-  T.eq(win.getComputedStyle($(doc, '.rotator__item.is-active')).color, 'rgb(17, 17, 17)', 'full stop stays #111');
   await T.waitFor(() => phrase(doc) === 'tell a story', 6000, 'second');
   const t0 = performance.now();
   await T.waitFor(() => phrase(doc) === 'sell', 4000, 'third');
@@ -326,9 +525,7 @@ T.test('rotator: a page loaded hidden rotates once every 2.5 s after the intro',
   const { win, doc } = await T.openSite({ strip: 'main' });
   let state = 'hidden';
   Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => state });
-  const s = doc.createElement('script'); s.src = '/js/main.js';
-  s.onload = () => { state = 'visible'; doc.dispatchEvent(new win.Event('visibilitychange')); };
-  doc.body.appendChild(s);
+  await addMain(doc, () => { state = 'visible'; doc.dispatchEvent(new win.Event('visibilitychange')); });
   await loaded(doc);
   const t0 = performance.now(), swaps = [];
   let last = phrase(doc);
@@ -348,26 +545,48 @@ T.test('rotator: reduced motion shows "stop the scroll" only', async () => {
   T.eq(phrase(doc), 'stop the scroll', 'static');
   T.eq($$(doc, '.rotator__item').filter(el => win.getComputedStyle(el).opacity !== '0').length, 1, 'one phrase visible');
 });
-// A slow phone shows the page in its own font until Inter arrives, and that font is narrower. The hero must
-// break its lines at the same places in both, or the buttons and the showreel jump down.
-T.test('hero: nothing moves when Inter replaces the font of the device', async () => {
-  const { win, doc, frame } = await T.openSite({ motion: 'off' });
-  doc.documentElement.style.scrollbarWidth = 'none'; // a phone's scrollbar takes no room
-  await doc.fonts.ready;
-  T.assert([...doc.fonts].some(f => f.family.includes('Inter') && f.status === 'loaded'), 'Inter is here (needs the internet)');
-  const inter = win.getComputedStyle(doc.body).fontFamily, device = inter.replace(/^"?Inter"?, /, '');
-  const look = font => {
-    doc.body.style.fontFamily = font;
-    return [box($(doc, '.nav__brand')).width, ...['.hero__actions', '.hero__media', '#about'].map(s => Math.round(docY(win, $(doc, s))))];
-  };
-  const moved = [];
-  for (const width of [320, 331, 360, 375, 390, 405, 412, 430, 768, 1024, 1055, 1280]) {
-    frame.style.width = width + 'px';
-    const [narrow, ...before] = look(device), [wide, ...after] = look(inter);
-    T.assert(win.innerWidth === width && wide > narrow + 1, width + 'px: Inter is the wider font (' + narrow + ', ' + wide + ')');
-    if (before.join() !== after.join()) moved.push(width + 'px ' + before.join('/') + ' > ' + after.join('/'));
+// Until TikTok Sans arrives, a visitor sees Segoe UI stretched to the same widths. When the real font comes, the
+// menu and the first screen must not move, and further down no block may move by more than one line.
+T.test('fonts: nothing moves when TikTok Sans arrives', async () => {
+  for (const page of ['index.html', 'how-i-work.html']) {
+    const { win, doc, frame } = await T.openSite({ page, motion: 'off' });
+    doc.documentElement.style.scrollbarWidth = 'none'; // a phone's scrollbar takes no room
+    await doc.fonts.ready;
+    const real = [...doc.fonts].find(f => /TikTok Sans/.test(f.family));
+    T.assert(real && real.status === 'loaded', 'the font is here');
+    const top = $$(doc, '.nav__brand, .nav__link, main > section:first-of-type :is(h1, p, li, a, button, img, figure)');
+    const blocks = $$(doc, 'main > section, main h2, main h3, main p, main li, footer');
+    const look = els => els.map(el => { const b = box(el); return [b.top + win.scrollY, b.height]; });
+    const measure = async () => {
+      const seen = [];
+      for (const [width, height] of [...WIDE, ...TALL]) {
+        frame.style.width = width + 'px'; frame.style.height = height + 'px';
+        await T.frames(win, 1);
+        seen.push([width + 'x' + height + ', first screen', 1, top, look(top)]);
+        if ([1440, 1024, 768, 390].includes(width)) seen.push([width + 'x' + height + ', further down', 30, blocks, look(blocks)]);
+      }
+      return seen;
+    };
+    const after = await measure(), sheet = $(doc, 'link[rel="stylesheet"]').sheet, wide = box($(doc, '.nav__brand')).width;
+    sheet.deleteRule([...sheet.cssRules].findIndex(r => r.type === 5 && /TikTok/.test(r.style.fontFamily)));
+    const before = await measure(), narrow = box($(doc, '.nav__brand')).width;
+    T.assert(narrow !== wide && Math.abs(narrow - wide) < 8, 'another font of nearly the same width stood there: ' + narrow + ' and ' + wide);
+    const moved = [];
+    after.forEach(([at, limit, els, b], s) => els.forEach((el, i) => [0, 1].forEach(n => {
+      const a = before[s][3];
+      if (Math.abs(a[i][n] - b[i][n]) > limit) moved.push(at + ': ' + el.textContent.trim().slice(0, 25) + (n ? ' height ' : ' top ') + a[i][n].toFixed(1) + ' to ' + b[i][n].toFixed(1));
+    })));
+    T.eq(moved.slice(0, 6), [], page + ', ' + moved.length + ' parts move');
   }
-  T.eq(moved, [], 'buttons/showreel/About');
+});
+T.test('page: no request leaves the site', async () => {
+  for (const page of ['index.html', 'how-i-work.html']) {
+    const { win, doc } = await T.openSite({ page });
+    await T.scrollToY(win, 1500); await T.wait(2000);
+    const all = win.performance.getEntriesByType('resource').map(e => e.name);
+    T.assert(all.some(u => u.endsWith('tiktok-sans.woff')) && all.length > 5, all.length + ' files, the font among them');
+    T.eq(all.filter(u => new URL(u).origin !== location.origin), [], page + ': from somewhere else');
+  }
 });
 const card =(doc, title) => $$(doc, '.card__media').find(a => a.dataset.title === title);
 const lb = doc => $(doc, '#lightbox');
@@ -388,7 +607,41 @@ T.test('lightbox: a card opens its video with sound and controls', async () => {
   T.assert(['.lightbox__prev', '.lightbox__next', '.lightbox__count'].every(s => $(doc, s).hidden), 'no stepping for one video');
   key(win, doc, 'ArrowRight');
   T.assert(lbv(doc).getAttribute('src').endsWith('zunari.mp4'), 'arrow keys do nothing for one video');
-  T.eq($(doc, '#lightbox-title').textContent, 'Zunari video', 'dialog title');
+});
+const named = doc => $(doc, '.lightbox__dialog').getAttribute('aria-label');
+T.test('lightbox: its name', async () => {
+  const { win, doc } = await T.openSite();
+  card(doc, 'Zunari').click(); T.eq(named(doc), 'Video: Zunari', 'one video');
+  card(doc, 'Real Estate Reel').click(); T.eq(named(doc), 'Video: Real Estate Reel, 1 of 3', 'the first of three');
+  key(win, doc, 'ArrowRight'); T.eq(named(doc), 'Video: Real Estate Reel, 2 of 3', 'the next');
+  const how = (await T.openSite({ page: 'how-i-work.html' })).doc;
+  $(how, '[href="assets/video/pool-failed.mp4"]').click(); T.eq(named(how), 'Video: The failed pool clip', 'How I Work');
+});
+// Until the film arrives, the player shows the frame of that very film.
+T.test('lightbox: the waiting picture is the frame of its film', async () => {
+  const slug = u => u.split('/').pop().replace(/\.\w+$/, ''), posters = new Set();
+  const same = doc => { const v = lbv(doc); T.eq(v.getAttribute('poster'), 'assets/img/posters/' + slug(v.getAttribute('src')) + '.jpg', 'poster'); posters.add(v.getAttribute('poster')); };
+  for (const page of ['index.html', 'how-i-work.html']) {
+    const { win, doc } = await T.openSite({ page });
+    for (const a of $$(doc, '[data-videos]')) {
+      a.click(); same(doc);
+      a.dataset.videos.trim().split(/\s+/).slice(1).forEach(() => { key(win, doc, 'ArrowRight'); same(doc); });
+    }
+    $(doc, '.lightbox__close').click();
+    await T.waitFor(() => lb(doc).hidden, 1000, 'closed');
+    T.eq(lbv(doc).hasAttribute('poster'), false, 'gone with the film');
+  }
+  const missing = (await Promise.all([...posters].map(async p => (await fetch('/' + p)).ok ? null : p))).filter(Boolean);
+  T.assert(posters.size >= 22, posters.size + ' films'); T.eq(missing, [], 'missing pictures');
+});
+T.test('lightbox: a blue glow around the film, painted once', async () => {
+  const { win, doc } = await T.openSite();
+  card(doc, 'Zunari').click(); await T.wait(500);
+  const glow = win.getComputedStyle($(doc, '.lightbox__dialog'), '::before');
+  T.assert(/47, 107, 255/.test(glow.boxShadow), 'glow: ' + glow.boxShadow);
+  T.eq([glow.pointerEvents, win.getComputedStyle(lbv(doc)).boxShadow], ['none', 'none'], 'a layer of its own');
+  const [r, g, b, a] = nums(win.getComputedStyle($(doc, '.lightbox__backdrop')).backgroundColor);
+  T.assert(a >= 0.9 && a < 1 && r + g + b < 30, 'the veil: ' + [r, g, b, a]);
 });
 T.test('showreel: on the first screen, whole, on a desktop and on a phone', async () => {
   for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844], [375, 667]]) {
@@ -467,7 +720,7 @@ T.test('lightbox: Real Estate steps through three videos and wraps', async () =>
   key(win, doc, 'ArrowRight'); at(1, 'wraps forward');
   key(win, doc, 'ArrowLeft'); at(3, 'wraps back');
   T.assert(!$(doc, '.lightbox__prev').hidden && !$(doc, '.lightbox__next').hidden, 'arrows shown');
-  T.eq($(doc, '#lightbox-title').textContent, 'Real Estate Reel video 3 of 3', 'title names the position');
+  T.eq(named(doc), 'Video: Real Estate Reel, 3 of 3', 'the name tells the position');
 });
 T.test('lightbox: Tab and Shift+Tab stay inside the dialog', async () => {
   const { win, doc } = await T.openSite();
@@ -599,10 +852,7 @@ T.test('how: the script runs to its end, and no error follows', async () => {
   const errors = [];
   win.addEventListener('error', e => errors.push(e.message));
   win.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
-  const s = doc.createElement('script'); s.src = '/js/main.js';
-  const loaded = new Promise(resolve => { s.onload = resolve; });
-  doc.body.appendChild(s);
-  await loaded; await T.wait(1200);
+  await addMain(doc); await T.wait(1200);
   T.eq(errors, [], 'errors');
   T.eq(win.__lv, true, 'main.js ran');
 });
@@ -612,7 +862,7 @@ T.test('how: the menu marks this page, Contact at the bottom, then this page aga
   const marked = async (text, contact, at) => {
     const a = menuLink(doc, text);
     T.eq($$(doc, '.nav__link.is-active').map(x => x.textContent), [text], at);
-    T.eq($$(doc, '.nav__link').map(x => x.getAttribute('aria-current')), [null, null, null, 'page', contact], at + ', aria-current');
+    T.eq($$(doc, '.nav__link').map(x => x.getAttribute('aria-current')), [null, null, 'page', contact], at + ', aria-current');
     await T.wait(800);
     T.near(mtx(win, line).e, a.offsetLeft, 1, at + ', underline x');
     T.near(mtx(win, line).a, a.offsetWidth / 100, 0.02, at + ', underline width');
@@ -785,6 +1035,6 @@ T.test('how: keyboard focus on the reel tile is not its ring', async () => {
   T.eq(css.outlineStyle, 'none', 'no outline without focus');
   tile.focus({ focusVisible: true });
   T.assert(tile.matches(':focus-visible'), 'focus shows (this window has to be in front)');
-  T.eq([css.outlineStyle, css.outlineColor], ['solid', 'rgb(17, 17, 17)'], 'outline');
-  T.assert(css.boxShadow.includes('rgb(37, 99, 235)'), 'ring stays: ' + css.boxShadow);
+  T.eq([css.outlineStyle, css.outlineColor], ['solid', NIGHT.white], 'outline');
+  T.assert(css.boxShadow.includes(NIGHT.blue), 'ring stays: ' + css.boxShadow);
 });

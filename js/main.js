@@ -1,10 +1,10 @@
 /* Leufard Vallega, portfolio behaviour. No libraries; the only global is window.__lv.
-   Motion is decided by the inline head script: this file only reads it. */
+   The inline head script decides whether Effects start on; after that only the switch changes it. */
 (function () {
   'use strict';
   const root = document.documentElement;
   root.classList.add('js');
-  const MOTION = root.classList.contains('anim');
+  const effectsOn = () => root.classList.contains('anim');
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -19,7 +19,8 @@
   // scrolling never activates it.
   const sections = links.map(a => document.getElementById(a.getAttribute('href').replace('#', '')));
   const contactIndex = links.findIndex(a => a.getAttribute('href') === '#contact');
-  // The link marked as this page is active while no part is, and it stays marked. The home page has none.
+  // The link marked as this page is active while no part is, and it stays marked. The home page has
+  // none (-1), so its first screen marks nothing.
   const pageIndex = links.findIndex(a => a.getAttribute('aria-current') === 'page');
   let queued = false;
 
@@ -28,8 +29,11 @@
     const y = window.scrollY, vh = window.innerHeight, h = root.scrollHeight;
     bar.style.transform = 'scaleX(' + y / Math.max(1, h - vh) + ')';
     nav.classList.toggle('is-scrolled', y > 40);
-    let active = Math.max(0, pageIndex);
-    sections.forEach((s, i) => { if (s && s.getBoundingClientRect().top <= vh * 0.4) active = i; });
+    let active = pageIndex, lowest = -Infinity;
+    sections.forEach((s, i) => {
+      const top = s ? s.getBoundingClientRect().top : Infinity;
+      if (top <= vh * 0.4 && top > lowest) { lowest = top; active = i; }
+    });
     if (y + vh >= h - 2) active = contactIndex;
     links.forEach((a, i) => {
       a.classList.toggle('is-active', i === active);
@@ -38,8 +42,8 @@
       else a.removeAttribute('aria-current');
     });
     const link = links[active];
-    indicator.style.transform = 'translateX(' + link.offsetLeft + 'px) scaleX(' + link.offsetWidth / 100 + ')';
-    indicator.classList.add('is-ready');
+    if (link) indicator.style.transform = 'translateX(' + link.offsetLeft + 'px) scaleX(' + link.offsetWidth / 100 + ')';
+    indicator.classList.toggle('is-ready', !!link);
   }
   function schedule() {
     if (!queued) {
@@ -75,25 +79,49 @@
   // Crossing the 768px line either way leaves the menu closed (it only exists below it).
   window.matchMedia('(min-width: 768px)').addEventListener('change', () => setMenu(false));
 
-  /* ---------- Scroll reveal (motion only) ---------- */
-  if (MOTION) {
-    const io = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (!entry.isIntersecting) return;
-        const el = entry.target;
-        if (el.matches('.card, .pair')) {
-          const grid = el.parentElement;
-          const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-          el.style.setProperty('--delay', (Array.prototype.indexOf.call(grid.children, el) % columns) * 80 + 'ms');
-        } else if (el.classList.contains('services')) {
-          Array.from(el.children).forEach((li, i) => li.style.setProperty('--delay', i * 120 + 'ms'));
-        }
-        el.classList.add('is-visible');
-        io.unobserve(el);
-      });
-    }, { threshold: 0.15, rootMargin: '0px 0px -10% 0px' });
-    $$('.reveal, .services').forEach(el => io.observe(el));
+  /* ---------- Scroll reveal ---------- */
+  // Marks what has come into view with Effects off too: only the styles behind .anim hide anything.
+  const reveals = $$('.reveal, .services');
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(entry => { if (entry.isIntersecting) reveal(entry.target); });
+  }, { threshold: 0.15, rootMargin: '0px 0px -10% 0px' });
+  function reveal(el) {
+    if (el.matches('.card, .pair')) {
+      const grid = el.parentElement;
+      const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+      el.style.setProperty('--delay', (Array.prototype.indexOf.call(grid.children, el) % columns) * 80 + 'ms');
+    } else if (el.classList.contains('services')) {
+      Array.from(el.children).forEach((li, i) => li.style.setProperty('--delay', i * 120 + 'ms'));
+    }
+    el.classList.add('is-visible');
+    io.unobserve(el);
   }
+  reveals.forEach(el => io.observe(el));
+
+  /* ---------- The Effects switch ---------- */
+  // Everything that moves listens to the event "effects" on the document; its detail is true or false.
+  const effects = $('.switch');
+  const tellSwitch = () => effects.setAttribute('aria-checked', String(effectsOn()));
+
+  // Runs a change that may alter heights further up, then scrolls what the visitor reads back to its place.
+  function keepPlace(change) {
+    const top = el => el.getBoundingClientRect().top;
+    const here = window.scrollY > 0 && $$('main > section, .grid').filter(el => top(el) <= window.innerHeight * 0.4).pop();
+    const before = here && top(here);
+    change();
+    if (here) window.scrollBy({ top: top(here) - before, behavior: 'instant' });
+  }
+  effects.addEventListener('click', () => {
+    const on = !effectsOn();
+    keepPlace(() => {
+      if (on) reveals.filter(el => el.getBoundingClientRect().top < window.innerHeight).forEach(reveal);
+      root.classList.toggle('anim', on);
+      tellSwitch();
+      document.dispatchEvent(new CustomEvent('effects', { detail: on }));
+    });
+    try { localStorage.setItem('lv-effects', on ? 'on' : 'off'); } catch (e) { /* blocked: the choice lasts for this page */ }
+  });
+  tellSwitch();
 
   /* ---------- Hero intro and rotating phrase (home page) ---------- */
   const hero = $('.hero');
@@ -112,8 +140,8 @@
     swapTimer = setTimeout(swap, 2500);
   }
 
-  if (hero && MOTION) {
-    // Start once Inter is ready (at most 800 ms), one frame later, so the font swap happens while
+  if (hero && effectsOn()) {
+    // Start once the font is ready (at most 800 ms), one frame later, so the font swap happens while
     // the text is still hidden. The intro takes 1300 ms; the first phrase then holds 2500 ms.
     Promise.race([document.fonts.ready, wait(800)])
       .then(() => new Promise(requestAnimationFrame))
@@ -130,6 +158,10 @@
   } else if (hero) {
     hero.classList.add('is-loaded');
   }
+  document.addEventListener('effects', e => {
+    clearTimeout(swapTimer);
+    if (hero && e.detail) swapTimer = setTimeout(swap, 2500);
+  });
 
   /* ---------- Video cards: hover previews ---------- */
   const cardLinks = $$('.card__media');
@@ -159,19 +191,18 @@
     if (previewing) stopPreview(previewing);
   }
 
-  if (MOTION) {
-    cardLinks.forEach(a => {
-      a.addEventListener('pointerenter', e => {
-        if (e.pointerType !== 'mouse' || !fineHover.matches) return;
-        clearTimeout(intent);
-        intent = setTimeout(() => startPreview(a), 120);
-      });
-      a.addEventListener('pointerleave', () => {
-        clearTimeout(intent);
-        stopPreview(a);
-      });
+  cardLinks.forEach(a => {
+    a.addEventListener('pointerenter', e => {
+      if (!effectsOn() || e.pointerType !== 'mouse' || !fineHover.matches) return;
+      clearTimeout(intent);
+      intent = setTimeout(() => startPreview(a), 120);
     });
-  }
+    a.addEventListener('pointerleave', () => {
+      clearTimeout(intent);
+      stopPreview(a);
+    });
+  });
+  document.addEventListener('effects', e => { if (!e.detail) stopPreviews(); });
 
   /* ---------- Lightbox ---------- */
   const lightbox = $('#lightbox');
@@ -180,7 +211,7 @@
   const prevBtn = $('.lightbox__prev', lightbox);
   const nextBtn = $('.lightbox__next', lightbox);
   const count = $('.lightbox__count', lightbox);
-  const dialogTitle = $('#lightbox-title');
+  const dialog = $('.lightbox__dialog', lightbox);
   // Everything but the lightbox goes inert while it is open: no focus, clicks or screen-reader
   // browsing behind the dialog.
   const background = Array.from(document.body.children).filter(el => el !== lightbox);
@@ -194,10 +225,11 @@
   function load(i) {
     const n = videos.length;
     index = (i + n) % n;
+    player.poster = videos[index].replace(/^assets\/video\/(.+)\.mp4$/, 'assets/img/posters/$1.jpg'); // the film's own frame while it loads
     player.src = videos[index];
     player.muted = false;
     player.play().catch(() => {}); // refused autoplay leaves the paused player and its controls
-    dialogTitle.textContent = opener.dataset.title + ' video' + (n > 1 ? ' ' + (index + 1) + ' of ' + n : '');
+    dialog.setAttribute('aria-label', 'Video: ' + opener.dataset.title + (n > 1 ? ', ' + (index + 1) + ' of ' + n : ''));
     count.textContent = (index + 1) + ' / ' + n;
     [prevBtn, nextBtn, count].forEach(el => { el.hidden = n === 1; });
   }
@@ -232,11 +264,12 @@
     closeTimer = setTimeout(() => {
       lightbox.hidden = true;
       player.removeAttribute('src');
+      player.removeAttribute('poster');
       player.load();
       root.classList.remove('is-locked');
       root.style.removeProperty('--scrollbar');
       opener.focus();
-    }, MOTION ? 400 : 0);
+    }, effectsOn() ? 400 : 0);
   }
 
   // Tab wraps between the dialog's first and last stops. A Tab from the video itself is left to
@@ -280,6 +313,29 @@
     else if (e.key === 'ArrowRight' && videos.length > 1) load(index + 1);
     else if (e.key === 'ArrowLeft' && videos.length > 1) load(index - 1);
   });
+
+  /* ---------- Contact ---------- */
+  const copy = $('.contact__copy');
+  const address = $('.contact__address');
+  const copyStatus = $('.contact__status');
+  let copied = 0;
+  function tellCopy(label, message, visible) {
+    copy.textContent = label;
+    copyStatus.textContent = message;
+    copyStatus.classList.toggle('sr-only', !visible);
+  }
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(address.textContent);
+      tellCopy('Copied', 'Email address copied', false);
+      clearTimeout(copied);
+      copied = setTimeout(() => tellCopy('Copy email', '', false), 2000);
+    } catch (e) { // no clipboard here, or it was refused: select the address, so that the keys copy it
+      window.getSelection().selectAllChildren(address);
+      tellCopy('Copy email', 'Press Ctrl+C to copy', true);
+    }
+  });
+  $('[data-year]').textContent = Math.max(2026, new Date().getFullYear());
 
   // Last: if anything above throws, __lv stays unset and the head script's 3 s failsafe still
   // shows the page.

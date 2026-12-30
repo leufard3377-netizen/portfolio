@@ -5,9 +5,10 @@ ROOT = Path(__file__).resolve().parents[1]
 Rule = namedtuple("Rule", "media selectors decls")
 ANIM = re.compile(r"^(html)?\.anim\b")
 HOVER = "(hover: hover) and (pointer: fine)"
+COLOUR = re.compile(r"#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color|color-mix)a?\(|\b(?:white|black|red|green|blue|gray|grey|navy|silver|gold|orange|pink|purple|yellow|cyan|magenta)\b", re.I)
 
 def parse_css(text: str) -> list:
-    """One Rule per style rule in source order: comments stripped, one level of @media nesting."""
+    """One Rule per style rule in source order: comments stripped, one level of @media nesting, @font-face left out."""
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     rules, media, pos = [], None, 0
     head = re.compile(r"\s*([^{}]*)([{}])")
@@ -20,9 +21,17 @@ def parse_css(text: str) -> list:
         else:
             end = text.index("}", pos)
             body, pos = text[pos:end], end + 1
+            if prelude == "@font-face":
+                continue
             decls = [(p.strip().lower(), v.strip()) for p, sep, v in (d.partition(":") for d in body.split(";")) if sep]
             rules.append(Rule(media, [s.strip() for s in re.split(r",(?![^(]*\))", prelude)], decls))
     return rules
+
+def font_faces(text: str) -> list:
+    """The descriptors of each @font-face as a dict, in source order."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return [{k.strip(): " ".join(v.split()) for k, sep, v in (d.partition(":") for d in body.split(";")) if sep}
+            for body in re.findall(r"@font-face\s*\{(.*?)\}", text, flags=re.S)]
 
 def layers(value: str) -> list:
     """Split a comma list at top-level commas only, so 'var(--delay, 0ms)' stays whole."""
@@ -42,10 +51,51 @@ class CssTest(unittest.TestCase):
 
     def test_tokens(self):
         want = {"--ease": "cubic-bezier(0.2, 0.7, 0.2, 1)", "--dur-fast": "400ms", "--dur": "600ms", "--dur-slow": "700ms",
-                "--dur-swap": "500ms", "--dur-press": "150ms", "--max": "1120px", "--bg": "#ffffff", "--text": "#111111",
-                "--muted": "#6b6b6b", "--accent": "#2563eb", "--hairline": "#eeeeee", "--placeholder": "#f2f2f2"}
+                "--dur-swap": "500ms", "--dur-press": "150ms", "--ink": "#05070b", "--white": "#f4f7fc", "--silver": "#c3ccd9",
+                "--steel": "#7f8ca0", "--ice": "#8fb0ff", "--blue": "#2f6bff"}
         for name, v in want.items():
             self.assertEqual(self.value(":root", name).lower(), v, name)
+        self.assertEqual(self.value(":root", "color-scheme"), "dark")
+        used = set(re.findall(r"var\((--[\w-]+)", self.text))
+        for gone in ("--bg", "--text", "--muted", "--accent", "--hairline", "--placeholder"):
+            self.assertNotIn(gone, used | {p for r in self.rules for p, _ in r.decls}, "a token of the white look")
+
+    def test_literal_colours_only_in_root(self):
+        """The print block has a :root of its own: it turns the same tokens to dark on white."""
+        for r in self.rules:
+            if r.selectors != [":root"]:
+                for p, v in r.decls:
+                    self.assertIsNone(COLOUR.search(re.sub(r"var\(--[\w-]+", "var(", v)), f"{r.selectors} {{{p}: {v}}}")
+        self.assertTrue(any(r.media == "print" and r.selectors == [":root"] for r in self.rules))
+        self.assertEqual([bool(COLOUR.search(v)) for v in ("1px solid #fff", "rgba(0, 0, 0, .5)", "white", "0 0 4px Black", "transparent", "currentColor", "whitesmoke-less")],
+                         [True, True, True, True, False, False, False])
+
+    def test_blue_is_never_text(self):
+        """It has 4.5:1 on ink, at the limit: it belongs to the line, the switch and the glow."""
+        self.assertEqual([r.selectors for r, v in self.decls("color") if "--blue" in v], [])
+        self.assertEqual(self.value(".progress__bar", "background"), "var(--blue)")
+
+    def test_no_ch_units(self):
+        """ch depends on the font, so text would break its lines anew when TikTok Sans arrives."""
+        self.assertNotRegex(self.text, r"\d(ch)\b")
+
+    def test_font_faces(self):
+        real, *rest = font_faces(self.text)
+        self.assertEqual(real, {"font-family": '"TikTok Sans"', "src": 'url("../assets/font/tiktok-sans.woff") format("woff")',
+                                "font-weight": "400 700", "font-stretch": "100% 150%", "font-display": "swap"})
+        self.assertEqual([f["size-adjust"] for f in rest], ["96.2%", "98%", "126.3%", "135.6%"])
+        for f in rest:
+            size = float(f["size-adjust"].rstrip("%"))
+            self.assertRegex(f["src"], r'^local\("Segoe UI( Semibold)?"\)$')
+            self.assertAlmostEqual(float(f["ascent-override"].rstrip("%")), 100 / size * 100, delta=0.06)
+            self.assertAlmostEqual(float(f["descent-override"].rstrip("%")), 30 / size * 100, delta=0.06)
+            self.assertEqual(f["line-gap-override"], "0%")
+        wide = {f["font-family"] for f in rest[2:]}
+        self.assertEqual(len(wide | {rest[0]["font-family"]}), 3, "text, titles and headings have their own stand-in")
+        for r, v in self.decls("font-stretch"):
+            face = dict(r.decls).get("font-family", "")
+            want = {"100%": rest[0], "135%": rest[2], "150%": rest[3]}[v]["font-family"]
+            self.assertTrue(face.startswith(f'"TikTok Sans", {want}, "Segoe UI"'), f"{r.selectors} at {v}: {face}")
 
     def test_only_transform_and_opacity_are_transitioned(self):
         for r, v in self.decls("transition") + self.decls("transition-property"):
@@ -92,18 +142,18 @@ class CssTest(unittest.TestCase):
 
     def test_font_weights(self):
         for r, v in self.decls("font-weight"):
-            self.assertIn(v, ("400", "600", "700"), r.selectors)
+            self.assertIn(v, ("400", "500", "600", "700"), r.selectors)
 
     def test_type_scale(self):
-        self.assertRegex(self.value("body", "font-family"), r"^['\"]?Inter\b")
+        stand_in = font_faces(self.text)[1]["font-family"]
+        self.assertEqual(self.value("body", "font-family"), f'"TikTok Sans", {stand_in}, "Segoe UI", Arial, sans-serif')
         self.assertEqual((self.value("body", "font-size"), self.value("body", "line-height")), ("16px", "1.5"))
-        self.assertEqual([self.value(".hero__name", p) for p in ("font-size", "font-weight", "line-height")], ["64px", "700", "1.05"])
-        self.assertEqual(self.value(".hero__name", "font-size", "(max-width: 599px)"), "40px")
-        self.assertEqual([self.value(".section__title", p) for p in ("font-size", "font-weight", "line-height")], ["36px", "600", "1.15"])
+        self.assertEqual([self.value(".section__title", p) for p in ("font-size", "font-weight", "font-stretch", "line-height")],
+                         ["clamp(30px, 4vw, 58px)", "500", "150%", "1.08"])
         self.assertEqual((self.value(".card__title", "font-size"), self.value(".card__title", "font-weight")), ("20px", "600"))
         self.assertEqual([self.value(".label", p) for p in ("font-size", "font-weight", "text-transform", "letter-spacing", "color")],
-                         ["12px", "600", "uppercase", "0.15em", "var(--muted)"])
-        self.assertEqual((self.value(".card__desc", "font-size"), self.value(".card__desc", "color")), ("14px", "var(--muted)"))
+                         ["12px", "600", "uppercase", "0.15em", "var(--steel)"])
+        self.assertEqual((self.value(".card__desc", "font-size"), self.value(".card__desc", "color")), ("14px", "var(--steel)"))
         self.assertEqual(self.value(".hero__tagline", "font-size"), "20px")
 
     def test_layout(self):
@@ -117,13 +167,6 @@ class CssTest(unittest.TestCase):
     def test_focus_is_visible(self):
         focus = [r for r in self.rules if any(":focus-visible" in s for s in r.selectors)]
         self.assertTrue(focus)
-        self.assertIn(("outline", "2px solid var(--accent)"), focus[0].decls)
+        self.assertIn(("outline", "2px solid var(--ice)"), focus[0].decls)
         self.assertIn(("outline-offset", "3px"), focus[0].decls)
 
-    def test_colours_come_from_the_palette(self):
-        palette = {"#fff", "#ffffff", "#111", "#111111", "#6b6b6b", "#2563eb", "#eee", "#eeeeee", "#f2f2f2"}
-        for c in re.findall(r"#[0-9a-fA-F]{3,8}\b", self.text):
-            self.assertIn(c.lower(), palette)
-        for args in re.findall(r"rgba?\(([^)]*)\)", self.text):
-            rgb = tuple(int(x) for x in re.split(r"[\s,/]+", args.strip())[:3])
-            self.assertIn(rgb, {(0, 0, 0), (17, 17, 17), (255, 255, 255)}, args)

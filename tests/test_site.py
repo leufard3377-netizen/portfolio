@@ -1,4 +1,4 @@
-import re, sys, unittest
+import re, subprocess, sys, unittest
 from pathlib import Path
 from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -41,6 +41,20 @@ SERVICES = ["AI UGC Ads", "Social Reels", "Captioned Shorts", "3D Animation VSLs
 DESCRIPTION = ("Leufard Vallega (Ford) is an AI video editor making short-form videos that stop the scroll: "
                "AI UGC ads, social reels, captioned shorts and 3D animation VSLs.")
 
+HEAD_SCRIPT = """
+  (function (d) {
+    var q = /[?&]motion=(on|off)\\b/.exec(location.search), s = null;
+    try { s = localStorage.getItem('lv-effects'); } catch (e) {}
+    var on = q ? q[1] === 'on' : s === 'on' || s === 'off' ? s === 'on' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    d.classList.add('js');
+    if (on) d.classList.add('anim');
+    setTimeout(function () { if (!window.__lv) d.classList.remove('js', 'anim'); }, 3000);
+  })(document.documentElement);
+"""
+MENU = {"index.html": [("#work", "Work"), ("#about", "About"), ("how-i-work.html", "How I Work"), ("#contact", "Contact")],
+        "how-i-work.html": [("index.html#work", "Work"), ("index.html#about", "About"), ("how-i-work.html", "How I Work"), ("#contact", "Contact")]}
+VERSIONED = ("css/style.css", "js/main.js", "js/scene.js")
+
 def meta_map(doc):
     return {m.attrs.get("name") or m.attrs.get("property"): m.attrs.get("content") for m in find_all(doc, "meta")}
 
@@ -61,15 +75,18 @@ class SiteTest(unittest.TestCase):
         self.assertEqual([len(find_all(self.doc, t)) for t in ("header", "main", "footer")], [1, 1, 1])
         self.assertEqual(find_all(self.doc, "main")[0].attrs.get("id"), "main")
         self.assertEqual([s.attrs["id"] for s in find_all(self.doc, "section")], ["home", "about", "work", "contact"])
-        navs = find_all(self.doc, "nav")
-        self.assertEqual([(n.attrs.get("id"), n.attrs.get("aria-label")) for n in navs], [("nav-menu", "Main")])
-        self.assertEqual([(a.attrs["href"], a.text()) for a in find_all(navs[0], "a", cls="nav__link")],
-                         [("#home", "Home"), ("#about", "About"), ("#work", "Work"),
-                          ("how-i-work.html", "How I Work"), ("#contact", "Contact")])
-        brand = find_all(self.doc, "a", cls="nav__brand")[0]
-        self.assertEqual((brand.attrs["href"], brand.text()), ("#home", "Leufard Vallega"))
-        toggle = find_all(self.doc, "button", cls="nav__toggle")[0]
-        self.assertEqual((toggle.attrs["aria-controls"], toggle.attrs["aria-expanded"]), ("nav-menu", "false"))
+        for page, home in (("index.html", "#home"), ("how-i-work.html", "index.html")):
+            doc = parse_html(ROOT / page)
+            [nav] = find_all(doc, "nav")
+            self.assertEqual((nav.attrs.get("id"), nav.attrs.get("aria-label")), ("nav-menu", "Main"))
+            self.assertEqual([(a.attrs["href"], a.text()) for a in find_all(nav, "a")], MENU[page])
+            [switch] = find_all(nav, "button")
+            self.assertEqual([switch.attrs.get(k) for k in ("class", "type", "role", "aria-checked")], ["switch", "button", "switch", "false"])
+            self.assertEqual(switch.text().strip(), "Effects")
+            [brand] = find_all(doc, "a", cls="nav__brand")
+            self.assertEqual((brand.attrs["href"], brand.text()), (home, "Leufard Vallega"))
+            [toggle] = find_all(doc, "button", cls="nav__toggle")
+            self.assertEqual((toggle.attrs["aria-controls"], toggle.attrs["aria-expanded"]), ("nav-menu", "false"))
 
     def test_heading_outline(self):
         self.assertEqual([h.text() for h in find_all(self.doc, "h1")], ["Leufard Vallega"])
@@ -182,37 +199,73 @@ class SiteTest(unittest.TestCase):
                 for r in refs:
                     if r and not re.match(r"^(https?:|mailto:)", r):
                         path, _, fragment = r.partition("#")
+                        path = path.partition("?")[0]
                         self.assertTrue((ROOT / (path or page)).is_file(), (page, r))
                         if fragment:
                             self.assertTrue(find_all(docs[path or page], id=fragment), (page, r))
 
-    def test_external_hosts_are_known(self):
-        allowed = {"fonts.googleapis.com", "fonts.gstatic.com", "www.onlinejobs.ph", "leufard3377-netizen.github.io"}
+    def test_nothing_comes_from_another_server(self):
+        """Links may lead away; what a page loads by itself may not."""
         for page in PAGES:
-            for n in find_all(parse_html(ROOT / page)):
-                for r in (n.attrs.get("src"), n.attrs.get("href")):
-                    if r and r.startswith("http"):
-                        self.assertIn(urlparse(r).hostname, allowed, (page, r))
+            doc = parse_html(ROOT / page)
+            for n in find_all(doc):
+                loads = [n.attrs.get(k) for k in ("src", "poster", "data-videos")] + [p.split()[0] for p in (n.attrs.get("srcset") or "").split(",") if p.strip()]
+                if n.tag == "link" and n.attrs.get("rel") != "canonical":
+                    loads.append(n.attrs.get("href"))
+                for r in filter(None, loads):
+                    self.assertFalse(urlparse(r).netloc, (page, n.tag, r))
+            hosts = {urlparse(n.attrs["href"]).hostname for n in find_all(doc, "a") if n.attrs.get("href", "").startswith("http")}
+            self.assertEqual(hosts, {"www.onlinejobs.ph"}, page)
+            preload = [l.attrs for l in find_all(doc, "link") if l.attrs.get("rel") == "preload" and l.attrs.get("as") == "font"]
+            self.assertEqual([(a["href"], a["type"], "crossorigin" in a) for a in preload], [("assets/font/tiktok-sans.woff", "font/woff", True)], page)
+        for u in re.findall(r"url\(([^)]*)\)", (ROOT / "css/style.css").read_text(encoding="utf-8")):
+            self.assertRegex(u.strip("\"' "), r"^\.\./assets/", "the style sheet")
+        for script in ("js/main.js", "js/scene.js"):
+            self.assertNotRegex((ROOT / script).read_text(encoding="utf-8"), r"https?://", script)
 
     def test_scripts(self):
-        scripts = find_all(self.doc, "script")
-        self.assertEqual(len(scripts), 2)
-        inline, ext = scripts
-        head = inline.parent
-        self.assertEqual(head.tag, "head")
-        self.assertNotIn("src", inline.attrs)
-        for needle in ("motion=off", "motion=on", "prefers-reduced-motion: reduce", "__lv", "3000", "'anim'", "'js'"):
-            self.assertIn(needle, inline.text())
-        kids = head.elements()
-        sheets = [kids.index(k) for k in kids if k.tag == "link" and k.attrs.get("rel") == "stylesheet"]
-        self.assertLess(kids.index(inline), min(sheets), "the inline script runs before any stylesheet")
-        self.assertEqual(ext.attrs.get("src"), "js/main.js")
-        self.assertIn("defer", ext.attrs)
+        for page in PAGES:
+            doc = parse_html(ROOT / page)
+            inline, ext = find_all(doc, "script")
+            head = inline.parent
+            self.assertEqual((head.tag, inline.attrs), ("head", {}))
+            self.assertEqual(inline.text().split(), HEAD_SCRIPT.split(), page)
+            kids = head.elements()
+            sheets = [kids.index(k) for k in kids if k.tag == "link" and k.attrs.get("rel") == "stylesheet"]
+            self.assertLess(kids.index(inline), min(sheets), "the inline script runs before any stylesheet")
+            self.assertRegex(ext.attrs.get("src"), r"^js/main\.js\?v=\d+$")
+            self.assertIn("defer", ext.attrs)
+
+    def test_version_marks(self):
+        """A returning visitor's browser keeps the old style sheet and scripts for ten minutes: a new page asks for new ones."""
+        pages = [(ROOT / p).read_text(encoding="utf-8") for p in PAGES]
+        found = [m for page in pages for f in VERSIONED[:2] for m in re.findall(re.escape(f) + r"(?:\?v=(\d+))?\"", page)]
+        found += re.findall(r"scene\.js(?:\?v=(\d+))?['\"`]", (ROOT / "js/main.js").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(found), 4)
+        [mark] = set(found)
+        self.assertTrue(mark, "every address carries the mark")
+        def published(path):
+            shown = subprocess.run(["git", "show", f"origin/main:{path}"], cwd=ROOT, capture_output=True)
+            return shown.stdout.replace(b"\r\n", b"\n") if shown.returncode == 0 else None
+        old = published("index.html")
+        if old is None:
+            self.skipTest("no origin/main here")
+        if any(published(f) != (ROOT / f).read_bytes().replace(b"\r\n", b"\n") for f in VERSIONED):
+            self.assertNotIn(f"style.css?v={mark}\"".encode(), old, "a changed file needs a new mark")
 
     def test_contact(self):
-        anchors = find_all(self.doc, "a")
+        block = find_all(self.doc, "section", id="contact")[0]
+        anchors = find_all(block, "a")
         mail = [a.text() for a in anchors if a.attrs.get("href") == "mailto:leufard3377@gmail.com"]
-        self.assertEqual(sorted(mail), ["Email Me", "leufard3377@gmail.com"])
+        self.assertEqual(mail, ["Email Me", "leufard3377@gmail.com"])
+        [copy] = find_all(block, "button")
+        self.assertEqual((copy.attrs.get("type"), copy.text()), ("button", "Copy email"))
+        [status] = [s for s in find_all(block, "span") if s.attrs.get("role") == "status"]
+        self.assertEqual(status.text(), "")
+        for page in PAGES:
+            [footer] = find_all(parse_html(ROOT / page), "footer")
+            self.assertEqual(footer.text().strip(), "© 2026 Leufard Vallega")
+            self.assertEqual([s.text() for s in find_all(footer, "span") if "data-year" in s.attrs], ["2026"])
         oj = [a for a in anchors if a.attrs.get("href") == "https://www.onlinejobs.ph/jobseekers/info/2432440"][0]
         self.assertEqual(oj.attrs.get("target"), "_blank")
         self.assertIn("noopener", oj.attrs.get("rel", ""))
@@ -222,10 +275,9 @@ class SiteTest(unittest.TestCase):
         lb = find_all(self.doc, id="lightbox")[0]
         self.assertIn("hidden", lb.attrs)
         dialog = find_all(lb, cls="lightbox__dialog")[0]
-        self.assertEqual((dialog.attrs.get("role"), dialog.attrs.get("aria-modal"), dialog.attrs.get("aria-labelledby")),
-                         ("dialog", "true", "lightbox-title"))
-        self.assertEqual([e.attrs.get("id") or e.attrs["class"].split()[0] for e in dialog.elements()],
-                         ["lightbox-title", "lightbox__close", "lightbox__video", "lightbox__prev", "lightbox__next", "lightbox__count"])
+        self.assertEqual((dialog.attrs.get("role"), dialog.attrs.get("aria-modal"), dialog.attrs.get("aria-label")), ("dialog", "true", "Video"))
+        self.assertEqual([e.attrs["class"].split()[0] for e in dialog.elements()],
+                         ["lightbox__close", "lightbox__video", "lightbox__prev", "lightbox__next", "lightbox__count"])
         video = find_all(lb, "video")[0]
         self.assertIn("controls", video.attrs)
         self.assertIn("playsinline", video.attrs)
@@ -238,9 +290,7 @@ class SiteTest(unittest.TestCase):
         meta = meta_map(self.doc)
         self.assertEqual(meta["description"], DESCRIPTION)
         self.assertEqual(meta["viewport"], "width=device-width, initial-scale=1")
-        hrefs = [l.attrs.get("href") for l in find_all(self.doc, "link")]
-        self.assertIn("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap", hrefs)
-        self.assertIn("css/style.css", hrefs)
+        self.assertEqual(meta["theme-color"].upper(), "#05070B")
 
     SITE = "https://leufard3377-netizen.github.io/portfolio/"
     def test_social_preview_tags(self):

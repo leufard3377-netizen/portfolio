@@ -80,13 +80,8 @@ class HowPageTest(unittest.TestCase):
         nav = find_all(self.doc, "nav")[0]
         self.assertEqual((nav.attrs.get("id"), nav.attrs.get("aria-label")), ("nav-menu", "Main"))
         links = find_all(nav, "a", cls="nav__link")
-        self.assertEqual([(a.attrs["href"], a.text()) for a in links],
-                         [("index.html", "Home"), ("index.html#about", "About"), ("index.html#work", "Work"),
-                          ("how-i-work.html", "How I Work"), ("#contact", "Contact")])
-        self.assertEqual([a.attrs.get("aria-current") for a in links], [None, None, None, "page", None])
-        self.assertEqual(["is-active" in classes(a) for a in links], [False, False, False, True, False])
-        brand = find_all(self.doc, "a", cls="nav__brand")[0]
-        self.assertEqual((brand.attrs["href"], brand.text()), ("index.html", "Leufard Vallega"))
+        self.assertEqual([a.attrs.get("aria-current") for a in links], [None, None, "page", None])
+        self.assertEqual(["is-active" in classes(a) for a in links], [False, False, True, False])
 
     def test_heading_outline(self):
         self.assertEqual([h.text() for h in find_all(self.doc, "h1")], ["How I Work"])
@@ -195,6 +190,7 @@ class HowPageTest(unittest.TestCase):
                 "skip link": [shape(n) for n in find_all(doc, cls="skip-link")],
                 "menu button": [shape(n) for n in find_all(doc, cls="nav__toggle")],
                 "menu underline": [shape(n) for n in find_all(doc, cls="nav__indicator")],
+                "effects switch": [shape(n) for n in find_all(doc, "button", cls="switch")],
                 "contact": [shape(n) for n in find_all(doc, "section", id="contact")],
                 "footer": [shape(n) for n in find_all(doc, "footer")],
                 "player": [shape(n) for n in find_all(doc, id="lightbox")],

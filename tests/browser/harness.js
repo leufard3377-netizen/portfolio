@@ -5,9 +5,19 @@
   const tests = [];
   let current = null;
   // python -m http.server sends no Cache-Control, so the browser may reuse an old copy of the
-  // site's files for minutes after they change. run() fetches these fresh into the cache first.
-  const FRESH = ['/css/style.css', '/js/main.js', '/js/scene.js'].concat(
-    ...['/index.html', '/how-i-work.html'].map(p => [p, p + '?motion=on', p + '?motion=off']));
+  // site's files for minutes after they change. run() fetches these fresh into the cache first:
+  // every address that openSite uses, and the scripts and styles that stand in the pages.
+  const PAGES = ['index.html', 'how-i-work.html'];
+  const query = (motion, scene) => [motion && 'motion=' + motion, !scene && 'scene=off'].filter(Boolean).join('&');
+  const address = (page, motion, scene) => '/' + page + (query(motion, scene) && '?' + query(motion, scene));
+  const fresh = u => fetch(u, { cache: 'reload' });
+  async function freshen() {
+    const pages = PAGES.flatMap(p => ['on', 'off', null].flatMap(m => [true, false].map(s => address(p, m, s))));
+    const texts = await Promise.all(pages.map(async u => (await fresh(u)).text()));
+    const files = texts.join().match(/\b(css|js)\/[\w.-]+\?v=\d+/g) || [];
+    const mark = (files[0] || '?').split('?')[1];
+    await Promise.all([...new Set(files)].concat('js/scene.js?' + mark, 'js/scene.js').map(u => fresh('/' + u)));
+  }
 
   const show = v => (v && v.nodeType === 1)
     ? '<' + v.tagName.toLowerCase() + (v.className ? '.' + String(v.className).trim().split(/\s+/).join('.') : '') + '>'
@@ -17,16 +27,18 @@
     test(name, fn) { tests.push({ name, fn }); },
 
     async run() {
-      await Promise.all(FRESH.map(u => fetch(u, { cache: 'reload' })));
+      await freshen();
       const out = document.getElementById('results');
-      const grep = new RegExp(new URLSearchParams(location.search).get('grep') || '');
+      const params = new URLSearchParams(location.search), grep = new RegExp(params.get('grep') || '');
+      const [part, parts] = (params.get('part') || '1/1').split('/').map(Number); // ?part=2/3 runs every third test, from the second on
       const write = line => { out.textContent += line + '\n'; };
       let passed = 0, failed = 0;
-      for (const t of tests.filter(x => grep.test(x.name))) {
+      for (const t of tests.filter(x => grep.test(x.name)).filter((x, i) => i % parts === part - 1)) {
+        const t0 = performance.now(), took = () => ', ' + Math.round(performance.now() - t0) + ' ms';
         try {
           await t.fn();
           passed += 1;
-          write('PASS ' + t.name);
+          write('PASS ' + t.name + took());
         } catch (e) {
           failed += 1;
           write('FAIL ' + t.name + ' — ' + (e && e.message ? e.message : String(e)));
@@ -79,7 +91,9 @@
       await T.wait(50);
     },
 
-    openSite({ page = 'index.html', width = 1280, height = 800, motion = 'on', strip = null } = {}) {
+    // motion: the choice in the address, null for none. scene: false leaves the first screen standing
+    // still although Effects are on, so that a test of something else does not wait for the 3D scene.
+    openSite({ page = 'index.html', width = 1280, height = 800, motion = 'on', scene = false, hash = '', strip = null } = {}) {
       if (current) current.remove();
       const frame = document.createElement('iframe');
       frame.title = 'site under test';
@@ -87,8 +101,8 @@
       current = frame;
       const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
       frame.src = strip
-        ? '/tests/browser/stripped.html?page=' + page + '&strip=' + strip + '&motion=' + motion
-        : '/' + page + '?motion=' + motion;
+        ? '/tests/browser/stripped.html?page=' + page + '&strip=' + strip + '&' + query(motion, scene) + hash
+        : address(page, motion, scene) + hash;
       document.body.appendChild(frame);
       // The preview writes the page into a document that is already "complete", so readyState says
       // nothing about the new page's stylesheet: ask for the sheet itself.

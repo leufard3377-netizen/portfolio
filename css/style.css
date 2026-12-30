@@ -1,22 +1,82 @@
 /* Leufard Vallega, portfolio styles.
-   Every transition and every hidden starting state sits under html.anim, which the inline
-   head script adds. Without that class each element shows its final state at once. */
+   Every transition and every hidden starting state sits under html.anim: the inline head script
+   sets it, the Effects switch changes it. Without it each element shows its final state at once. */
+
+/* ---------- Fonts ---------- */
+@font-face {
+  font-family: "TikTok Sans";
+  src: url("../assets/font/tiktok-sans.woff") format("woff");
+  font-weight: 400 700;
+  font-stretch: 100% 150%;
+  font-display: swap;
+}
+/* Until it arrives, Segoe UI stands in at the same width and height, so that no line breaks anew:
+   for text, for bold text, for titles (width 135) and for headings (width 150). */
+@font-face {
+  font-family: "Stand-in";
+  src: local("Segoe UI");
+  font-weight: 400 500;
+  size-adjust: 96.2%;
+  ascent-override: 103.95%;
+  descent-override: 31.19%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Stand-in";
+  src: local("Segoe UI Semibold");
+  font-weight: 600 700;
+  size-adjust: 98%;
+  ascent-override: 102.04%;
+  descent-override: 30.61%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Stand-in 135";
+  src: local("Segoe UI");
+  size-adjust: 126.3%;
+  ascent-override: 79.18%;
+  descent-override: 23.75%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Stand-in 150";
+  src: local("Segoe UI");
+  size-adjust: 135.6%;
+  ascent-override: 73.75%;
+  descent-override: 22.12%;
+  line-gap-override: 0%;
+}
 
 /* ---------- Tokens and base ---------- */
 :root {
+  color-scheme: dark;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --dur-fast: 400ms;
   --dur: 600ms;
   --dur-slow: 700ms;
   --dur-swap: 500ms;
   --dur-press: 150ms;
+  --ink: #05070B;
+  --white: #F4F7FC;
+  --silver: #C3CCD9;
+  --steel: #7F8CA0;
+  --ice: #8FB0FF;
+  --blue: #2F6BFF; /* the line, glows, the switch; never text */
+  /* the scene */
+  --sky-1: #1D315F;
+  --sky-2: #101C38;
+  --sky-3: #080D18;
+  --line-1: #7FA4FF;
+  --line-2: #E9F0FF;
+  --name-1: #D7DFEC;
+  --name-2: #7F9BE0;
+  /* see-through */
+  --edge: rgba(207, 224, 255, 0.2);
+  --edge-on: rgba(207, 224, 255, 0.6);
+  --chip: rgba(8, 12, 20, 0.74);
+  --veil: rgba(3, 5, 9, 0.92);
+  --glow: rgba(47, 107, 255, 0.55);
   --max: 1120px;
-  --bg: #ffffff;
-  --text: #111111;
-  --muted: #6b6b6b;
-  --accent: #2563eb;
-  --hairline: #eeeeee;
-  --placeholder: #f2f2f2;
   --pad: 24px;
   --gap-section: 128px;
 }
@@ -36,9 +96,9 @@ html {
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  background: var(--ink);
+  color: var(--silver);
+  font-family: "TikTok Sans", "Stand-in", "Segoe UI", Arial, sans-serif;
   font-size: 16px;
   font-weight: 400;
   line-height: 1.5;
@@ -81,16 +141,23 @@ button {
   padding-inline: var(--pad);
 }
 
+/* Titles inside a section */
+.nav__brand {
+  font-family: "TikTok Sans", "Stand-in 135", "Segoe UI", Arial, sans-serif;
+  font-weight: 500;
+  font-stretch: 135%;
+  color: var(--white);
+}
 .label {
   font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
   text-transform: uppercase;
   letter-spacing: 0.15em;
-  color: var(--muted);
+  color: var(--steel);
 }
 
-.accent { color: var(--accent); }
+.accent { color: var(--ice); }
 
 @media (max-width: 599px) {
   :root { --pad: 20px; --gap-section: 88px; }
@@ -104,8 +171,8 @@ button {
   z-index: 300;
   padding: 10px 16px;
   border-radius: 8px;
-  background: var(--text);
-  color: var(--bg);
+  background: var(--white);
+  color: var(--ink);
   font-weight: 600;
   transform: translateY(-200%);
 }
@@ -123,7 +190,7 @@ button {
 }
 .progress__bar {
   height: 100%;
-  background: var(--accent);
+  background: var(--blue);
   transform: scaleX(0);
   transform-origin: 0 50%;
 }
@@ -134,19 +201,31 @@ button {
   top: 0;
   z-index: 50;
 }
-.nav::before {
+/* A solid ground with a fade below it: nothing bright shines through behind the links. */
+.nav::before,
+.nav::after {
   content: "";
   position: absolute;
-  inset: 0;
   z-index: -1;
-  background: rgba(255, 255, 255, 0.93); /* muted links keep 4.5:1 even over black content */
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--hairline);
+  left: 0;
+  right: 0;
   opacity: 0;
+  pointer-events: none;
+}
+.nav::before {
+  top: 0;
+  bottom: 0;
+  background: var(--ink);
+}
+.nav::after {
+  top: 100%;
+  height: 26px;
+  background: linear-gradient(var(--ink), transparent);
 }
 .nav.is-scrolled::before,
-html:not(.js) .nav::before { opacity: 1; }
+.nav.is-scrolled::after,
+html:not(.js) .nav::before,
+html:not(.js) .nav::after { opacity: 1; }
 
 .nav__inner {
   display: flex;
@@ -155,14 +234,21 @@ html:not(.js) .nav::before { opacity: 1; }
   justify-content: space-between;
   column-gap: 24px;
   min-height: 64px;
+  padding-inline: clamp(20px, 3.4vw, 56px);
+  font-size: 15px;
+  line-height: 24px;
 }
-.nav__brand { font-weight: 600; }
+.nav__brand {
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
 .nav__toggle { display: none; }
 .nav__menu {
   position: relative;
   align-self: stretch;
   display: flex;
   align-items: center;
+  column-gap: 32px;
 }
 .nav__links {
   display: flex;
@@ -173,24 +259,61 @@ html:not(.js) .nav::before { opacity: 1; }
 .nav__link {
   display: block;
   padding-block: 8px;
-  color: var(--muted);
 }
-.nav__link.is-active { color: var(--text); }
+.nav__link.is-active { color: var(--white); }
 .nav__indicator {
   position: absolute;
   left: 0;
   bottom: 16px;
   width: 100px;
   height: 2px;
-  background: var(--accent);
+  background: var(--blue);
   transform-origin: 0 50%;
   opacity: 0;
   pointer-events: none;
 }
 .nav__indicator.is-ready { opacity: 1; }
 
+/* The Effects switch works only with the script. */
+.switch { display: none; }
+.js .switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.switch__track {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--steel);
+}
+/* The blue of "on" is a layer that fades. */
+.switch__track::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--blue);
+  opacity: 0;
+}
+.switch__track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--white);
+}
+.switch[aria-checked="true"] .switch__track::before { opacity: 1; }
+.switch[aria-checked="true"] .switch__track::after { transform: translateX(16px); }
+
 @media (hover: hover) and (pointer: fine) {
-  .nav__link:hover { color: var(--text); }
+  .nav__link:hover,
+  .switch:hover { color: var(--white); }
 }
 
 @media (max-width: 767px) {
@@ -203,6 +326,7 @@ html:not(.js) .nav::before { opacity: 1; }
     width: 44px;
     height: 44px;
     margin-right: -10px;
+    color: var(--white);
   }
   .nav__toggle-bar {
     display: block;
@@ -220,9 +344,10 @@ html:not(.js) .nav::before { opacity: 1; }
     left: 0;
     right: 0;
     display: block;
-    padding: 8px var(--pad) 16px;
-    background: var(--bg);
-    box-shadow: 0 16px 24px rgba(0, 0, 0, 0.06);
+    padding: 8px clamp(20px, 3.4vw, 56px) 12px;
+    background: var(--ink);
+    border-bottom: 1px solid var(--edge);
+    font-size: 16px;
     opacity: 0;
     visibility: hidden;
   }
@@ -230,13 +355,42 @@ html:not(.js) .nav::before { opacity: 1; }
   .js .nav__links { flex-direction: column; row-gap: 0; }
   .js .nav__link { padding-block: 12px; }
   .js .nav__indicator { display: none; }
+  .js .switch {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 8px;
+    border-top: 1px solid var(--edge);
+  }
   /* Without JS (or after the failsafe) a narrow bar wraps into two rows, brand then links, and
-     grows to 80px; where everything fits one row it stays 64px (48px plus the padding). */
+     grows to 80px; where everything fits one row it stays 64px. */
   html:not(.js) { scroll-padding-top: 80px; }
-  html:not(.js) .nav__inner { min-height: 48px; padding-block: 8px; }
-  /* Five links in one row from 360px up, each still 40px high. */
-  html:not(.js) .nav__links { column-gap: 14px; }
-  html:not(.js) .nav__link { font-size: 15px; line-height: 24px; }
+  html:not(.js) .nav__inner { padding-block: 8px; }
+  /* Four links in one row from 360px up, each still 40px high. */
+  html:not(.js) .nav__links { column-gap: 20px; }
+  html:not(.js) .nav__link { line-height: 24px; }
+}
+
+/* ---------- Sections ---------- */
+.section {
+  margin-top: calc(var(--gap-section) - 32px);
+  padding-top: 32px;
+}
+.section__title,
+.how__title,
+.hero__name {
+  font-family: "TikTok Sans", "Stand-in 150", "Segoe UI", Arial, sans-serif;
+  font-size: clamp(30px, 4vw, 58px);
+  font-weight: 500;
+  font-stretch: 150%;
+  line-height: 1.08;
+  color: var(--white);
+  text-wrap: balance;
+}
+.section__subtitle {
+  margin-top: 12px;
+  color: var(--steel);
 }
 
 /* ---------- Hero ---------- */
@@ -246,13 +400,7 @@ html:not(.js) .nav::before { opacity: 1; }
   row-gap: 40px;
   padding-block: 40px 8px;
 }
-.hero__name,
-.how__title {
-  font-size: 64px;
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-}
+.hero__name { font-size: 48px; }
 /* Each word is a mask; the padding leaves room for the descender of the g. */
 .hero__word {
   display: inline-block;
@@ -300,34 +448,7 @@ html:not(.js) .nav::before { opacity: 1; }
 }
 
 @media (max-width: 599px) {
-  .hero__name,
-  .how__title { font-size: 40px; }
-}
-
-/* Until Inter arrives, a slow phone shows its own font, which is narrower. In a column where the name
-   (292px in Inter) or the tagline (366px) fits one line only in that font, the line breaks here in
-   every font, so the buttons and the showreel don't jump. The limits lie a few px above the need. */
-@media (max-width: 335px) {
-  .hero__word { display: block; }
-}
-@media (max-width: 409px), (min-width: 1024px) and (max-width: 1075px) {
-  .rotator { display: grid; }
-}
-
-/* ---------- Sections ---------- */
-.section {
-  margin-top: calc(var(--gap-section) - 32px);
-  padding-top: 32px;
-}
-.section__title {
-  font-size: 36px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-}
-.section__subtitle {
-  margin-top: 12px;
-  color: var(--muted);
+  .hero__name { font-size: 24px; }
 }
 
 /* ---------- About and services ---------- */
@@ -358,7 +479,7 @@ html:not(.js) .nav::before { opacity: 1; }
 .services {
   display: flex;
   flex-wrap: wrap;
-  row-gap: 8px;
+  row-gap: 4px;
   margin-top: 12px;
 }
 .services__item { white-space: nowrap; }
@@ -367,7 +488,7 @@ html:not(.js) .nav::before { opacity: 1; }
   content: "·";
   content: "·" / "";
   margin-inline: 12px;
-  color: var(--muted);
+  color: var(--steel);
 }
 
 /* ---------- Work ---------- */
@@ -388,7 +509,7 @@ html:not(.js) .nav::before { opacity: 1; }
   right: 0;
   aspect-ratio: 9 / 16;
   border-radius: 12px;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 0 0 1px var(--edge-on), 0 0 70px -6px var(--glow);
   opacity: 0;
   pointer-events: none;
 }
@@ -399,7 +520,7 @@ html:not(.js) .nav::before { opacity: 1; }
   aspect-ratio: 9 / 16;
   overflow: hidden;
   border-radius: 12px;
-  background: var(--placeholder);
+  background: var(--sky-3);
 }
 .card--wide::before,
 .card--wide .card__media { aspect-ratio: 16 / 9; }
@@ -421,27 +542,41 @@ html:not(.js) .nav::before { opacity: 1; }
   left: 12px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(17, 17, 17, 0.8);
-  color: var(--bg);
+  background: var(--chip);
+  color: var(--white);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.2;
   pointer-events: none;
 }
+/* The play mark is a triangle of borders, so it needs no letter of the font. */
+.card__pill::before,
+.sheet__play::before {
+  content: "";
+  display: inline-block;
+  margin-right: 7px;
+  border: solid transparent;
+  border-width: 5px 0 5px 8px;
+  border-left-color: currentColor;
+}
 .card__pill { bottom: 12px; }
 .card__tag { top: 12px; }
-.card__tag--used { background: var(--accent); }
+.card__tag--used {
+  background: var(--ice);
+  color: var(--ink);
+}
 .card__title {
   margin-top: 16px;
   font-size: 20px;
   font-weight: 600;
   line-height: 1.3;
+  color: var(--white);
 }
 .card__desc {
   margin-top: 4px;
   font-size: 14px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--steel);
 }
 
 @media (min-width: 600px) {
@@ -483,7 +618,7 @@ html:not(.js) .nav::before { opacity: 1; }
   display: block;
   aspect-ratio: 9 / 16;
   border-radius: 6px;
-  background: var(--placeholder);
+  background: var(--sky-3);
 }
 .sheet__item img { border-radius: inherit; }
 .sheet__item--failed img {
@@ -495,17 +630,18 @@ html:not(.js) .nav::before { opacity: 1; }
   inset: 0;
   width: 46%;
   margin: auto;
+  color: var(--white);
 }
 /* The ring is a shadow, so the outline stays free to show keyboard focus. */
-.sheet__item--reel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px var(--accent); }
+.sheet__item--reel { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--blue); }
 .sheet__play {
   position: absolute;
   left: 50%;
   bottom: 8px;
   padding: 4px 9px;
   border-radius: 999px;
-  background: rgba(17, 17, 17, 0.8);
-  color: var(--bg);
+  background: var(--chip);
+  color: var(--white);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
@@ -556,21 +692,26 @@ html:not(.js) .nav::before { opacity: 1; }
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.price tr:last-child > * { font-weight: 600; }
+.price tr:last-child > * {
+  font-weight: 600;
+  color: var(--white);
+}
 
 .note {
   margin-top: 16px;
-  font-size: 36px;
-  font-weight: 600;
+  font-family: "TikTok Sans", "Stand-in 135", "Segoe UI", Arial, sans-serif;
+  font-size: 30px;
+  font-weight: 500;
+  font-stretch: 135%;
   line-height: 1.2;
-  letter-spacing: -0.01em;
+  color: var(--white);
 }
 
 .log {
   --time: 72px;
   padding: 24px 28px;
   border-radius: 12px;
-  background: var(--placeholder);
+  background: var(--sky-3);
   font-size: 15px;
   line-height: 1.75;
   font-variant-numeric: tabular-nums;
@@ -580,8 +721,11 @@ html:not(.js) .nav::before { opacity: 1; }
   grid-template-columns: var(--time) minmax(0, 1fr);
 }
 .log__time,
-.log__more { color: var(--muted); }
-.log__line--wrong > :last-child { font-weight: 600; }
+.log__more { color: var(--steel); }
+.log__line--wrong > :last-child {
+  font-weight: 600;
+  color: var(--white);
+}
 .log__more { padding-left: var(--time); }
 .log + .card__desc { margin-top: 12px; }
 
@@ -601,6 +745,7 @@ html:not(.js) .nav::before { opacity: 1; }
 /* Below the full width of the page the tile gets narrower than the words, so the triangle stands alone. */
 @media (max-width: 1167px) {
   .sheet__word { display: none; }
+  .sheet__play::before { margin-right: 0; }
 }
 @media (max-width: 767px) {
   .how { padding-top: 32px; }
@@ -615,7 +760,7 @@ html:not(.js) .nav::before { opacity: 1; }
   }
   .split__frames,
   .covers { gap: 8px; }
-  .note { font-size: 28px; }
+  .note { font-size: 22px; }
   .log {
     --time: 60px;
     padding: 18px 20px;
@@ -630,93 +775,78 @@ html:not(.js) .nav::before { opacity: 1; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 48px;
-  padding-inline: 28px;
-  overflow: hidden;
-  border-radius: 8px;
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 1.5;
+  min-height: 50px;
+  padding-inline: 26px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-weight: 600;
   white-space: nowrap;
 }
-.btn__label,
-.btn__arrow { display: inline-block; }
 .btn--primary {
-  background: var(--accent);
-  color: var(--bg);
+  background: var(--white);
+  color: var(--ink);
 }
-.btn--primary::after {
+.btn--ghost {
+  border-color: var(--edge);
+  background: var(--chip);
+  color: var(--white);
+}
+/* What the pointer adds is a layer that fades in: a glow around one, a blue ground in the other. */
+.btn::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -1px;
   z-index: -1;
-  background: rgba(17, 17, 17, 0.16);
+  border-radius: inherit;
   opacity: 0;
 }
-.btn--arrow .btn__arrow {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 14px;
-  display: flex;
-  align-items: center;
-  opacity: 0;
-  transform: translateX(-4px);
-}
-.btn--outline {
-  border: 2px solid var(--accent);
-  color: var(--accent);
-}
-.btn__fill {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-}
-.btn__label--invert {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--bg);
-  opacity: 0;
+.btn--primary::after { box-shadow: 0 10px 44px var(--glow); }
+.btn--ghost::after {
+  background: var(--glow);
+  box-shadow: inset 0 0 0 1px var(--edge-on);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .btn--primary:hover::after { opacity: 1; }
-  .btn--arrow:hover .btn__label { transform: translateX(-8px); }
-  .btn--arrow:hover .btn__arrow { opacity: 1; transform: none; }
-  .btn--outline:hover .btn__fill { transform: none; }
-  .btn--outline:hover .btn__label--invert { opacity: 1; }
+  .btn:hover::after { opacity: 1; }
 }
 
 /* ---------- Contact ---------- */
-.contact__underline {
+/* The mountains and the line as a still picture. The footer stands on its floor. */
+.contact {
   position: relative;
-  display: inline-block;
+  min-height: 92vh;
+  min-height: 92svh;
+  margin-top: var(--gap-section);
+  padding: 13vh 0 120px;
+  background: url("../assets/img/scene/contact.webp") 50% 100% / cover no-repeat;
+  text-align: center;
 }
-.contact__underline::after {
+.contact::before {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -8px;
-  height: 2px;
-  background: var(--accent);
-  transform-origin: 0 50%;
+  inset: 0 0 auto;
+  height: 40%;
+  background: linear-gradient(var(--ink), transparent);
 }
-.contact__line {
-  margin-top: 16px;
-  font-size: 20px;
-  line-height: 1.4;
+.contact > .container { position: relative; }
+.contact__title { font-size: clamp(26px, min(7.2vw, 3.2vw + 32px), 84px); } /* one line at every width */
+.contact__cta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 30px;
 }
-.contact__title + .contact__line { margin-top: 36px; }
+html:not(.js) .contact__copy { display: none; }
+.contact__copy { min-width: 150px; } /* "Copied" is shorter: the row must not jump */
+.contact__line { margin-top: 8px; }
+.contact__cta + .contact__line { margin-top: 20px; }
+.contact__line a {
+  display: inline-block;
+  padding-block: 4px;
+}
 .contact__line a,
-.about__more a { color: var(--accent); }
-.contact__cta { margin-top: 32px; }
+.about__more a { color: var(--ice); }
 
 @media (hover: hover) and (pointer: fine) {
   .contact__line a:hover,
@@ -728,10 +858,12 @@ html:not(.js) .nav::before { opacity: 1; }
 
 /* ---------- Footer ---------- */
 .footer {
-  margin-top: var(--gap-section);
-  padding-block: 32px;
+  position: relative;
+  margin-top: -64px;
+  padding-bottom: 24px;
   font-size: 14px;
-  color: var(--muted);
+  line-height: 40px;
+  text-align: center;
 }
 
 /* ---------- Lightbox ---------- */
@@ -747,10 +879,20 @@ html:not(.js) .nav::before { opacity: 1; }
 .lightbox__backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(17, 17, 17, 0.9);
+  background: var(--veil);
 }
 .lightbox__dialog { position: relative; }
+/* The glow lies behind the film as a layer of its own, painted once. */
+.lightbox__dialog::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  box-shadow: 0 0 120px -20px var(--glow), 0 0 40px -12px var(--blue);
+  pointer-events: none;
+}
 .lightbox__video {
+  position: relative;
   display: block;
   width: auto;
   max-width: calc(100vw - 32px);
@@ -758,7 +900,7 @@ html:not(.js) .nav::before { opacity: 1; }
   height: min(calc(100dvh - 128px), calc((100vw - 32px) * var(--rh) / var(--rw)));
   aspect-ratio: var(--rw) / var(--rh);
   border-radius: 12px;
-  background: var(--text);
+  background: var(--ink);
 }
 .lightbox__close,
 .lightbox__prev,
@@ -769,8 +911,9 @@ html:not(.js) .nav::before { opacity: 1; }
   width: 44px;
   height: 44px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--bg);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--white);
 }
 .lightbox__close {
   right: 0;
@@ -792,26 +935,24 @@ html:not(.js) .nav::before { opacity: 1; }
   margin-top: 12px;
   text-align: center;
   font-size: 14px;
-  color: var(--bg);
+  color: var(--silver);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .lightbox__close:hover,
   .lightbox__prev:hover,
-  .lightbox__next:hover { background: rgba(255, 255, 255, 0.22); }
+  .lightbox__next:hover { box-shadow: inset 0 0 0 1px var(--edge-on); }
 }
 @media (max-width: 599px) {
   .lightbox__prev {
     right: auto;
     left: 8px;
     margin-right: 0;
-    background: rgba(17, 17, 17, 0.6);
   }
   .lightbox__next {
     left: auto;
     right: 8px;
     margin-left: 0;
-    background: rgba(17, 17, 17, 0.6);
   }
 }
 
@@ -820,20 +961,22 @@ html.is-locked body { padding-right: var(--scrollbar, 0px); }
 
 /* ---------- Focus ---------- */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ice);
   outline-offset: 3px;
 }
-.lightbox :focus-visible { outline-color: var(--bg); }
 .card__media:focus-visible .card__pill { opacity: 1; }
 .sheet__item--reel:focus-visible {
-  outline-color: var(--text);
+  outline-color: var(--white);
   outline-offset: 8px;
 }
 
 /* ---------- Motion: only under html.anim ---------- */
 html.anim { scroll-behavior: smooth; }
 
-.anim .nav::before { transition: opacity var(--dur-fast) var(--ease); }
+.anim .nav::before,
+.anim .nav::after { transition: opacity var(--dur-fast) var(--ease); }
+.anim .switch__track::before,
+.anim .switch__track::after { transition: transform var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease); }
 .anim .nav__indicator { transition: transform var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease); }
 
 /* 1. Hero intro */
@@ -875,7 +1018,7 @@ html.anim { scroll-behavior: smooth; }
 .anim .rotator__item.is-active { transform: none; }
 .anim .rotator__item.is-leaving { transform: translateY(-0.5em); }
 
-/* 3. Scroll reveal, 9. services, 10. contact underline */
+/* 3. Scroll reveal, 9. services */
 .anim .reveal {
   opacity: 0;
   transform: translateY(24px);
@@ -892,11 +1035,6 @@ html.anim { scroll-behavior: smooth; }
   transition-delay: var(--delay, 0ms);
 }
 .anim .services.is-visible .services__item { opacity: 1; }
-.anim .contact__underline::after {
-  transform: scaleX(0);
-  transition: transform var(--dur-slow) var(--ease) 300ms;
-}
-.anim .contact__title.is-visible .contact__underline::after { transform: scaleX(1); }
 
 /* 6. Card hover */
 .anim .card::before,
@@ -918,12 +1056,15 @@ html.anim { scroll-behavior: smooth; }
 }
 
 /* 7. Buttons */
-.anim .btn { transition: transform var(--dur-press) var(--ease); }
-.anim .btn:active { transform: scale(0.97); }
-.anim .btn::after,
-.anim .btn__label,
-.anim .btn__arrow,
-.anim .btn__fill { transition: transform var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease); }
+.anim .btn { transition: transform var(--dur-fast) var(--ease); }
+.anim .btn::after { transition: opacity var(--dur-fast) var(--ease); }
+@media (hover: hover) and (pointer: fine) {
+  .anim .btn:hover { transform: translateY(-2px); }
+}
+.anim .btn:active {
+  transform: scale(0.97);
+  transition: transform var(--dur-press) var(--ease);
+}
 
 /* 8. Lightbox */
 .anim .lightbox__backdrop {
@@ -951,15 +1092,27 @@ html.anim { scroll-behavior: smooth; }
   .anim .nav__toggle-bar { transition: transform var(--dur-fast) var(--ease); }
 }
 
-/* Print / Save as PDF: every section in its final state, scrolled to or not. */
+/* Print / Save as PDF: dark on white, every section in its final state, scrolled to or not. */
 @media print {
+  :root {
+    color-scheme: light;
+    --ink: #FFFFFF;
+    --white: #111111;
+    --silver: #222222;
+    --steel: #595959;
+    --ice: #1D4ED8;
+    --blue: #2563EB;
+    --sky-3: #F2F2F2;
+    --edge: rgba(0, 0, 0, 0.2);
+    --chip: rgba(255, 255, 255, 0.88);
+  }
+  .contact {
+    min-height: 0;
+    background: none;
+  }
   .anim .reveal,
   .anim .services__item {
     opacity: 1;
-    transform: none;
-    transition: none;
-  }
-  .anim .contact__underline::after {
     transform: none;
     transition: none;
   }

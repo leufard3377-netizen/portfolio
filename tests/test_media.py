@@ -351,7 +351,7 @@ class FontTest(unittest.TestCase):
             html = (ROOT / page).read_text(encoding="utf-8")
             letters |= set(re.sub(r"<(script|style).*?</\1>|<!--.*?-->|<[^>]*>", "", html, flags=re.S))
         missing = {c for c in letters if not c.isspace()} - {chr(c) for c in font.getBestCmap()}
-        self.assertEqual(missing - {"\u25b6", "\u2192"}, set())  # the play mark and the arrow leave the pages with the new look
+        self.assertEqual(missing, set())
         self.assertTrue((ROOT / "assets/font/OFL.txt").read_text(encoding="utf-8").startswith("Copyright 2024 TikTok Inc."))
 
 class MainTest(unittest.TestCase):
