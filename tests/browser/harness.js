@@ -6,7 +6,7 @@
   let current = null;
   // python -m http.server sends no Cache-Control, so the browser may reuse an old copy of the
   // site's files for minutes after they change. run() fetches these fresh into the cache first.
-  const FRESH = ['/css/style.css', '/js/main.js'].concat(
+  const FRESH = ['/css/style.css', '/js/main.js', '/js/scene.js'].concat(
     ...['/index.html', '/how-i-work.html'].map(p => [p, p + '?motion=on', p + '?motion=off']));
 
   const show = v => (v && v.nodeType === 1)

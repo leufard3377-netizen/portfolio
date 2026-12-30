@@ -25,6 +25,7 @@ CARDS = ["steam-brush", "hair-peps", "zunari", "luneva", "brightday", "aurelle",
          "eureka-app", "betterblend", "motivational-reel", "podcast-clips"]
 LOOPS = ["showreel", "bathroom-1", "real-estate-1", "washweb", "zunari", "motivational-reel"]
 THUMBS, LOOP_DIR = ROOT / "assets/img/thumbs", ROOT / "assets/video/loops"
+SCENE, HORIZON = ROOT / "assets/img/scene", 0.7006  # where the blue line lies in row.webp, as a share of its height
 
 def ffmpeg(*args):
     subprocess.run(pm.FFMPEG + [str(a) for a in args], check=True)
@@ -288,6 +289,39 @@ class LoopsTest(unittest.TestCase):
             run = subprocess.run([sys.executable, "-c", code, str(ROOT / "tools"), d], capture_output=True, text=True)
             self.assertNotEqual(run.returncode, 0)
             self.assertIn("Invalid data found", run.stderr)
+
+class ScenePicturesTest(unittest.TestCase):
+    """The landscape of the first screen as still pictures: for pages and devices without 3D, for the rows and for Contact."""
+    INK = (5, 7, 11)
+    def rgba(self, name):
+        from PIL import Image
+        import numpy as np
+        return np.asarray(Image.open(SCENE / f"{name}.webp").convert("RGBA")).astype(float)
+    def test_sizes_and_weight(self):
+        for name, size, most in (("wide", (2160, 900), 110_000), ("tall", (1750, 1400), 100_000), ("row", (1920, 972), 70_000),
+                                 ("contact", (1920, 1080), 75_000), ("stars", (1600, 600), 5_000)):
+            info = pm.probe(SCENE / f"{name}.webp")
+            self.assertEqual((info["width"], info["height"]), size, name)
+            self.assertLessEqual((SCENE / f"{name}.webp").stat().st_size, most, name)
+    def test_wide_and_tall_have_a_see_through_sky(self):
+        for name in ("wide", "tall"):
+            p = self.rgba(name)
+            self.assertEqual((p[0, p.shape[1] // 2, 3], p[-1, p.shape[1] // 2, 3]), (0, 255), name)
+    def test_row_and_contact_are_not_see_through(self):
+        for name in ("row", "contact"):
+            self.assertEqual(self.rgba(name)[..., 3].min(), 255, name)
+    def test_row_fades_into_ink(self):
+        p = self.rgba("row")
+        for y in (0, -1):
+            self.assertLessEqual(abs(p[y, :, :3] - self.INK).max(), 3, y)
+    def test_the_line_in_row(self):
+        """The rows of the page put their own blue line on the line of this picture."""
+        p = self.rgba("row")[..., :3].mean((1, 2))
+        self.assertAlmostEqual(p.argmax() / len(p), HORIZON, delta=0.003)
+    def test_the_stars_are_few_and_see_through(self):
+        p = self.rgba("stars")
+        self.assertGreater((p[..., 3] > 20).sum(), 100)
+        self.assertLess((p[..., 3] > 0).mean(), 0.003)
 
 class PortraitTest(unittest.TestCase):
     def test_cut_out_and_untouched(self):
