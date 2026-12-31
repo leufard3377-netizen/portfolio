@@ -134,6 +134,13 @@
   });
   tellSwitch();
 
+  /* ---------- Where the first screen can stand in 3D (home page) ---------- */
+  const view = $('.hero__view');
+  const highEnough = window.matchMedia('(min-height: 560px)');
+  const savesData = () => !!(navigator.connection && navigator.connection.saveData);
+  let tooSlow = false;
+  const in3D = () => !!view && effectsOn() && !tooSlow && highEnough.matches && !!window.WebGL2RenderingContext && !/[?&]scene=off\b/.test(location.search);
+
   /* ---------- Pictures further down (home page) ---------- */
   // The first screen loads first. After that, or with the first scroll, a row gets its pictures when it is one
   // window away; the styles hold them back until then. The printer gets all of them.
@@ -148,8 +155,11 @@
     $$('.card__media', el).forEach(mirror);
   }
   const watch = () => late.forEach(el => { if (!el.classList.contains('is-near')) near.observe(el); });
-  if (document.readyState === 'complete') watch();
-  else window.addEventListener('load', watch, { once: true });
+  const loaded = new Promise(done => {
+    if (document.readyState === 'complete') done();
+    else window.addEventListener('load', done, { once: true });
+  });
+  loaded.then(() => setTimeout(watch, in3D() ? 4000 : 0)); // in 3D the first screen gets longer and the rows are far away: 4 s for that
   window.addEventListener('scroll', watch, { once: true, passive: true });
   window.addEventListener('beforeprint', () => late.forEach(arrive));
 
@@ -184,18 +194,30 @@
   // Effects or with the browser's data saver on.
   const silent = {
     wanted: null, // plays, or goes on when the player closes
+    resting: null, // the film of the first screen: plays when no card does
     held: false,
     play(video) {
-      if (video === this.wanted || !effectsOn() || (navigator.connection && navigator.connection.saveData)) return;
-      if (this.wanted) this.stop(this.wanted);
+      if (video === this.wanted || !effectsOn() || savesData()) return;
+      if (this.wanted) this.drop(this.wanted);
       this.wanted = video;
       if (!this.held) run(video);
     },
-    stop(video) {
-      if (video !== this.wanted) return;
+    drop(video) {
       this.wanted = null;
       halt(video);
-      setTimeout(() => { if (this.wanted !== video) video.currentTime = 0; }, 400);
+      if (video.closest('.card')) setTimeout(() => { if (this.wanted !== video) video.currentTime = 0; }, 400);
+    },
+    stop(video) {
+      if (video !== this.wanted) return;
+      this.drop(video);
+      if (this.resting) this.play(this.resting);
+    },
+    rest(video) {
+      if (video === this.resting) return;
+      const before = this.resting;
+      this.resting = video;
+      if (video && (!this.wanted || this.wanted === before)) this.play(video);
+      else if (!video) this.stop(before);
     },
     hold(on) {
       this.held = on;
@@ -207,13 +229,15 @@
     video.muted = true;
     video.play().then(() => {
       if (silent.wanted !== video || silent.held) return;
-      video.closest('.card').classList.add('is-previewing');
+      const card = video.closest('.card');
+      if (!card) return; // the first screen shows its films in 3D
+      card.classList.add('is-previewing');
       reflect(video);
     }).catch(() => {});
   }
   function halt(video) {
-    const card = video.closest('.card'), canvas = $('.mirror', card);
-    card.classList.remove('is-previewing');
+    const card = video.closest('.card'), canvas = card && $('.mirror', card);
+    if (card) card.classList.remove('is-previewing');
     video.pause();
     if (canvas) paint(canvas, $('.card__poster', card));
   }
@@ -479,17 +503,19 @@
   // The second click of a double-click on a card lands on the lightbox the first one opened: the
   // rest of that click sequence must not close it, pause the video or turn it fullscreen.
   let openingClicks = false;
+  function openByClick(a, from) {
+    open(a, from);
+    openingClicks = true;
+  }
   $$('[data-videos]').forEach(a => a.addEventListener('click', e => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // new tab, download…
     e.preventDefault();
     if (e.detail && bringToMiddle(a)) return; // a key sends a click without a count: it opens at once
-    open(a, a);
-    openingClicks = true;
+    openByClick(a, a);
   }));
   const playButton = $('.hero__play');
   if (playButton) playButton.addEventListener('click', () => {
-    open(screens.find(a => a.dataset.title === 'Showreel'), playButton);
-    openingClicks = true;
+    openByClick(view.scene ? screens[view.scene.front] : screens.find(a => a.dataset.title === 'Showreel'), playButton);
   });
   lightbox.addEventListener('click', e => {
     if (e.detail < 2) openingClicks = false; // a new click sequence belongs to the dialog again
@@ -509,6 +535,38 @@
     else if (e.key === 'ArrowRight' && videos.length > 1) load(index + 1);
     else if (e.key === 'ArrowLeft' && videos.length > 1) load(index - 1);
   });
+
+  /* ---------- The first screen in 3D (home page) ---------- */
+  // js/scene.js is asked for once the page has loaded and its text is on screen. Until the scene stands, without
+  // Effects, in a low window, on paper and on a device that cannot do it, the pictures stand still in a still landscape.
+  const painted = new Promise(done => {
+    loaded.then(() => setTimeout(done, 1000)); // a browser without a record of the first text
+    try {
+      new PerformanceObserver(list => { if (list.getEntriesByName('first-contentful-paint').length) done(); }).observe({ type: 'paint', buffered: true });
+    } catch (e) { /* see above */ }
+  });
+  let building = null;
+  async function bringScene() {
+    if (building || !in3D() || view.scene) return;
+    const mine = building = new AbortController();
+    try {
+      await loaded;
+      await painted;
+      const { mount } = mine.signal.aborted ? {} : await import('./scene.js?v=2');
+      if (!mine.signal.aborted) await mount(view, { silent, open: openByClick, keepPlace, signal: mine.signal, slow() { tooSlow = true; }, back: bringScene });
+    } catch (e) { /* the still first screen stays */ }
+    if (building === mine) building = null;
+  }
+  function takeSceneDown() {
+    if (building) building.abort();
+    building = null;
+    if (view && view.scene) view.scene.destroy();
+  }
+  document.addEventListener('effects', e => (e.detail ? bringScene : takeSceneDown)());
+  highEnough.addEventListener('change', () => (highEnough.matches ? bringScene : takeSceneDown)());
+  window.addEventListener('beforeprint', takeSceneDown);
+  window.addEventListener('afterprint', bringScene);
+  bringScene();
 
   /* ---------- Contact ---------- */
   const copy = $('.contact__copy');

@@ -8,6 +8,7 @@ const FOOT = 0.16;                                  // the screens float this hi
 const SHORE = -4.4;                                 // here the floor ends and the mountains begin
 const INK = [8, 11, 18, 255];                       // a screen before its picture is there
 const RATIOS = [9 / 16, 9 / 16, 16 / 9, 9 / 16, 9 / 16, 9 / 16];   // in link order, the showreel is wide
+const REEL = 2;                                     // the showreel: in the middle at first
 const FLOOR_PIXELS = 500000;                        // the scene never gets less sharp than this
 export const FEET = { wide: 0.742, tall: 0.656 };   // where the middle screen stands in the still pictures, as a share of the height
 
@@ -134,9 +135,10 @@ function mountain(x, z) {
 }
 const shoreLine = x => 0.05 + 0.34 * smooth(4.2, 10, Math.abs(x)) * (0.6 + noise(x * 0.5, 3.3)) + 0.05 * noise(x * 0.9, 1.7);
 
+const reachOf = aspect => Math.max(halfView(isTall(aspect)) * aspect, halfView(false) * 1.9);   // half the window's width, seen from 1 away
 let land = null;
-function landFor(reach) {                           // reach: half the window's width, seen from 1 away
-  if (land && land.reach >= reach) return land;
+function* growLand(reach) {                         // stops after every row, so that others can go on in between
+  if (land && land.reach >= reach) return;
   const n = ACROSS * DEEP, P = new Float32Array((n + ACROSS) * 3), N = new Float32Array((n + ACROSS) * 3), R = new Float32Array(n + ACROSS);
   const index = new Uint32Array((ACROSS - 1) * DEEP * 6);
   for (let j = 0, v = 0; j < DEEP; j++) {
@@ -146,11 +148,15 @@ function landFor(reach) {                           // reach: half the window's 
       P.set([x, mountain(x, z) + shoreLine(x) * (1 - smooth(0, 3, SHORE - z)), z], v * 3);
       R[v] = s * 104;
     }
+    yield;
   }
-  for (let j = 0, v = 0; j < DEEP; j++) for (let i = 0; i < ACROSS; i++, v++) {
-    const l = v - (i > 0), r = v + (i < ACROSS - 1), x = P[v * 3], z = P[v * 3 + 2];
-    const dx = (P[r * 3 + 1] - P[l * 3 + 1]) / (P[r * 3] - P[l * 3]), dz = (mountain(x, z + 0.18) - mountain(x, z - 0.18)) / 0.36;
-    N.set(unit([-dx, 1, -dz]), v * 3);
+  for (let j = 0, v = 0; j < DEEP; j++) {
+    for (let i = 0; i < ACROSS; i++, v++) {
+      const l = v - (i > 0), r = v + (i < ACROSS - 1), x = P[v * 3], z = P[v * 3 + 2];
+      const dx = (P[r * 3 + 1] - P[l * 3 + 1]) / (P[r * 3] - P[l * 3]), dz = (mountain(x, z + 0.18) - mountain(x, z - 0.18)) / 0.36;
+      N.set(unit([-dx, 1, -dz]), v * 3);
+    }
+    yield;
   }
   // One more row at the end: the front edge again, let down through the floor, so that no sky shows under the land.
   for (let i = 0; i < ACROSS; i++) {
@@ -162,7 +168,11 @@ function landFor(reach) {                           // reach: half the window's 
   const strip = (a, b) => { for (let i = 0; i < ACROSS - 1; i++, k += 6) index.set([a + i, a + i + 1, b + i, a + i + 1, b + i + 1, b + i], k); };
   for (let j = 0; j < DEEP - 1; j++) strip(j * ACROSS, (j + 1) * ACROSS);
   strip(n, 0);
-  return (land = { reach, P, N, R, index });
+  land = { reach, P, N, R, index };
+}
+function landFor(reach) {
+  for (const work = growLand(reach); !work.next().done;);
+  return land;
 }
 
 /* ---------- Shaders. Lit by the blue line; `mouse` and `head` are the two brighter spots that run along it ---------- */
@@ -217,17 +227,26 @@ void main(){float d=length(max(abs(uv-.5)-.5,0.)*size);vec3 c=textureLod(tx,clam
   vec2 e=smoothstep(vec2(0.),vec2(.18),min(uv+.55,1.55-uv)/2.1);o=vec4(c*exp(-d*2.4)*amount*e.x*e.y,0.);}`;
 
 /* ---------- The graphics chip ---------- */
-function chip(gl) {
+const contextOf = canvas => canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' });
+const PROGRAMS = [[LAND_V, LAND_F], [FLOOR_V, FLOOR_F], [LINE_V, LINE_F], [SCREEN_V, SCREEN_F], [SCREEN_V, GLOW_F]];
+const begun = new WeakMap();                        // canvas: its programs, which the chip compiles on its own
+function compile(canvas, gl) {
   const shader = (type, source) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, HEAD + source); gl.compileShader(s);
     return s;
   };
-  const program = (vertex, fragment) => {
+  if (!begun.has(canvas)) begun.set(canvas, PROGRAMS.map(([vertex, fragment]) => {
     const p = gl.createProgram(), v = shader(gl.VERTEX_SHADER, vertex), f = shader(gl.FRAGMENT_SHADER, fragment);
     gl.attachShader(p, v); gl.attachShader(p, f);
     ['a', 'b', 'c'].forEach((name, i) => gl.bindAttribLocation(p, i, name));
     gl.linkProgram(p);
+    return { p, v, f };
+  }));
+  return begun.get(canvas);
+}
+function chip(gl) {
+  const program = ({ p, v, f }) => {                // waits for the chip if it is not ready
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error([gl.getProgramInfoLog(p), gl.getShaderInfoLog(v), gl.getShaderInfoLog(f)].join(' '));
     // Each value is sent in the form the shader declares, never guessed from its length.
     const uniforms = new Map(), samplers = [];
@@ -297,11 +316,10 @@ function grains() {
    screens: [{ picture: <img>, video: <video> or null, ratio }] in link order, or [] for the landscape alone.
    Null without WebGL 2. resize() comes before the first frame. */
 export function createScene(canvas, screens) {
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' });
+  const gl = contextOf(canvas);
   if (!gl) return null;
   const { program, mesh, texture, upload } = chip(gl);
-  const drawLand = program(LAND_V, LAND_F), drawFloor = program(FLOOR_V, FLOOR_F), drawLine = program(LINE_V, LINE_F);
-  const drawScreen = program(SCREEN_V, SCREEN_F), drawGlow = program(SCREEN_V, GLOW_F);
+  const [drawLand, drawFloor, drawLine, drawScreen, drawGlow] = compile(canvas, gl).map(program);
   const ripples = texture(256, grains(), gl.REPEAT), blank = texture(1, new Uint8Array(INK), gl.CLAMP_TO_EDGE);
   const floor = mesh([[3, new Float32Array([-60, 0, SHORE, 60, 0, SHORE, -60, 0, 14, 60, 0, 14])]]);
   const line = mesh(ribbon()), square = mesh([[2, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])]]);
@@ -310,7 +328,7 @@ export function createScene(canvas, screens) {
   const view = { w: 1, h: 1, aspect: 1 };
 
   const list = screens.map(({ picture, video, ratio }) => {
-    const s = { picture, video, ratio, texture: texture(1, new Uint8Array(INK), gl.CLAMP_TO_EDGE), source: null, fresh: false, place: null, hover: 0, seen: 1 };
+    const s = { picture, video, ratio, texture: texture(1, new Uint8Array(INK), gl.CLAMP_TO_EDGE), film: null, live: false, shown: 0, source: null, fresh: false, place: null, hover: 0, seen: 1 };
     if (video && video.requestVideoFrameCallback) {
       const next = () => { if (gone) return; s.fresh = true; video.requestVideoFrameCallback(next); };
       video.requestVideoFrameCallback(next);
@@ -318,17 +336,22 @@ export function createScene(canvas, screens) {
     return s;
   });
 
-  /* A loop takes over as soon as it plays and has a frame. Without its film the picture comes back. */
-  function refresh(s) {
-    const v = s.video, due = v && v.readyState >= 2 && !v.seeking && (v.requestVideoFrameCallback ? s.fresh : !v.paused);
-    if (due && (s.source === 'video' || !v.paused)) {
-      upload(s.texture, v);
-      s.source = 'video'; s.fresh = false;
-    } else if (!s.source || (s.source === 'video' && v.readyState === 0)) {
-      if (!s.picture.complete || !s.picture.naturalWidth) return;
-      upload(s.texture, s.picture);
-      s.source = 'picture';
+  /* A loop fades in over its picture as soon as it plays and has a frame. In the middle it keeps its last frame when it
+     pauses; anywhere else, and without its film, the picture comes back. */
+  function refresh(s, dt, inFront) {
+    if (!s.source && s.picture.complete && s.picture.naturalWidth) { upload(s.texture, s.picture); s.source = 'picture'; }
+    const v = s.video;
+    if (!v) return;
+    if (!v.paused && v.readyState >= 2) s.live = true;
+    else if (!inFront || v.readyState === 0) s.live = false;
+    if (s.live && !v.seeking && (v.requestVideoFrameCallback ? s.fresh : !v.paused)) {
+      s.film = s.film || texture(1, new Uint8Array(INK), gl.CLAMP_TO_EDGE);
+      upload(s.film, v);
+      s.fresh = false;
     }
+    s.shown = s.film ? lerp(s.shown, s.live ? 1 : 0, 1 - Math.exp(-dt * 9)) : 0;
+    if (Math.abs(s.shown - 0.5) > 0.49) s.shown = Math.round(s.shown);
+    if (s.source) s.source = s.shown > 0.5 ? 'video' : 'picture';
   }
 
   function camera(progress, [mx, my], tall) {
@@ -371,12 +394,15 @@ export function createScene(canvas, screens) {
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     for (const s of order) {
       const amount = (s.place.near * 0.75 + s.hover * 0.35) * s.alpha;
-      if (amount > 0.01) { drawGlow({ vp, C: s.C, R: s.R, U: s.U, grow: 2.1, size: [s.w, s.h], amount, tx: s.texture }); square.draw(); }
+      if (amount > 0.01) for (const [tx, much] of [[s.texture, 1 - s.shown], [s.film, s.shown]]) {
+        if (much) { drawGlow({ vp, C: s.C, R: s.R, U: s.U, grow: 2.1, size: [s.w, s.h], amount: amount * much, tx }); square.draw(); }
+      }
     }
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    for (const s of order) {
-      drawScreen({ vp, C: s.C, R: s.R, U: s.U, grow: 1, size: [s.w, s.h], dim: s.dim, seen: s.alpha,
-        lit: Math.max(s.place.near * 0.6, s.hover), sheen: 0.55 + mx * 0.7 + s.ry * 0.5, tx: s.texture });
+    for (const s of order) for (const [tx, much] of [[s.texture, s.shown < 1 ? 1 : 0], [s.film, s.shown]]) {   // the film lies over the picture
+      if (!much) continue;
+      drawScreen({ vp, C: s.C, R: s.R, U: s.U, grow: 1, size: [s.w, s.h], dim: s.dim, seen: s.alpha * much,
+        lit: Math.max(s.place.near * 0.6, s.hover), sheen: 0.55 + mx * 0.7 + s.ry * 0.5, tx });
       square.draw();
     }
   }
@@ -387,9 +413,9 @@ export function createScene(canvas, screens) {
       view.w = canvas.clientWidth; view.h = canvas.clientHeight; view.aspect = view.w / view.h;
       const sharp = Math.min(devicePixelRatio, Math.sqrt(pixels / (view.w * view.h)));
       canvas.width = Math.round(view.w * sharp); canvas.height = Math.round(view.h * sharp);
-      const need = halfView(isTall(view.aspect)) * view.aspect;
+      const need = reachOf(view.aspect);
       if (!mountains || need > reach) {
-        const m = landFor(Math.max(need, halfView(false) * 1.9));
+        const m = landFor(need);
         if (mountains) mountains.free();
         mountains = mesh([[3, m.P], [3, m.N], [1, m.R]], m.index);
         reach = m.reach;
@@ -404,7 +430,7 @@ export function createScene(canvas, screens) {
       list.forEach((screen, i) => {
         const b = boxes[i], h = b.height / view.h * 2 * half * CAMERA;
         const x = ((b.x + b.width / 2) / view.w * 2 - 1) * half * view.aspect * CAMERA, y = (1 - (b.y + b.height / 2) / view.h * 2) * half * CAMERA;
-        screen.place = { slot: null, x, y: EYE + y * c + CAMERA * s - h / 2, z: CAMERA + y * s - CAMERA * c, ry: 0, rx: up, h, near: i === 2 ? 1 : 0 };
+        screen.place = { slot: null, x, y: EYE + y * c + CAMERA * s - h / 2, z: CAMERA + y * s - CAMERA * c, ry: 0, rx: up, h, near: i === REEL ? 1 : 0 };
         screen.seen = 1;
       });
     },
@@ -415,7 +441,7 @@ export function createScene(canvas, screens) {
       feetNow = feetNow === null ? feet : lerp(feetNow, feet, 1 - Math.exp(-dt * 5.5));
       const eye = camera(progress, mouse, tall), power = (1 + 0.06 * Math.sin(time * 2.1)) * (1 - 0.5 * smooth(0, 1, progress));
       if (list.length) arrange({ t, dt, front, hover, room, mouse }, tall);
-      list.forEach(refresh);
+      list.forEach((s, i) => refresh(s, dt, i === front));
 
       const light = { vp, eye, shore: SHORE, mouse: mouse[0] * 6.5, head: lerp(-18.7, 18.7, clamp(time % 6.5 / 6.5 * 2.2)), power };
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -423,7 +449,7 @@ export function createScene(canvas, screens) {
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       const six = key => Array.from({ length: 6 }, (_, i) => (list[i] ? list[i][key] : [0, 0, 0])).flat();
       drawFloor({ ...light, t: time, ripples, C: six('C'), R: six('R'), U: six('U'), D: Array.from({ length: 6 }, (_, i) => (list[i] ? list[i].dim * list[i].alpha : 0)),
-        ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => ['s' + i, list[i] ? list[i].texture : blank])) });
+        ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => ['s' + i, list[i] ? (list[i].shown > 0.5 ? list[i].film : list[i].texture) : blank])) });
       floor.draw();
       drawLand(light); mountains.draw();
       gl.depthMask(false); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
@@ -447,8 +473,227 @@ export function createScene(canvas, screens) {
     /* Gives the graphics chip back. The canvas cannot be used again. */
     dispose() {
       gone = true;
-      const lose = gl.getExtension('WEBGL_lose_context');
-      if (lose) lose.loseContext();
+      release(canvas);
     },
   };
+}
+function release(canvas) {
+  const gl = contextOf(canvas), lose = gl && gl.getExtension('WEBGL_lose_context');
+  if (lose) lose.loseContext();
+}
+
+/* ---------- On the page ---------- */
+const nextFrame = () => new Promise(done => requestAnimationFrame(done));
+
+/* What takes long happens before the scene is built, while the page goes on: the chip compiles its programs, the land
+   grows a few rows per frame, the pictures are unpacked. False without WebGL 2. */
+async function prepare(canvas, aspect, pictures) {
+  const gl = contextOf(canvas);
+  if (!gl) return false;
+  const programs = compile(canvas, gl), later = gl.getExtension('KHR_parallel_shader_compile');
+  let since = performance.now();
+  for (const work = growLand(reachOf(aspect)); !work.next().done;) {
+    if (performance.now() - since > 6) { await nextFrame(); since = performance.now(); }
+  }
+  while (later && !programs.every(({ p }) => gl.getProgramParameter(p, later.COMPLETION_STATUS_KHR))) await nextFrame();
+  await Promise.all(pictures.map(p => p.decode().catch(() => {})));   // a missing picture leaves its screen dark
+  return true;
+}
+
+/* Lifts the six linked pictures of the first screen into 3D. The links stay what they are and lie over their screens.
+     silent    starts and stops the films without sound: rest(video or null), held
+     open      (link, where the focus returns to) opens the player
+     keepPlace (change) keeps what the visitor reads in its place while the page gets longer or shorter
+     signal    ends the work before the scene stands
+     slow      is called when this device cannot do it, after the scene has gone
+     back      is called when a lost graphics chip has returned
+   Gives the handle that also stands in view.scene, or null. */
+export async function mount(view, { silent, open, keepPlace, signal, slow, back }) {
+  const root = document.documentElement, hero = view.parentElement, find = s => view.querySelector(s);
+  const links = [...view.querySelectorAll('.hero__screens a')], items = links.map(a => a.parentElement);
+  const pictures = links.map(a => a.querySelector('.card__poster')), films = links.map(a => a.querySelector('.card__video'));
+  const [name, text, foot, play] = ['.hero__name', '.hero__text', '.hero__foot', '.hero__play'].map(find), buttons = foot.firstElementChild;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'hero__canvas';
+  canvas.setAttribute('aria-hidden', 'true');
+
+  // Someone who is on the way is not moved: it waits until the page rests, at the top or with the first screen out of view.
+  let rolled = -1e9;
+  const roll = () => { rolled = performance.now(); }, calm = () => performance.now() - rolled > 150 && (window.scrollY < 2 || view.getBoundingClientRect().bottom <= 0);
+  window.addEventListener('scroll', roll, { passive: true });
+  const ready = await prepare(canvas, view.clientWidth / view.clientHeight, pictures);
+  while (ready && !signal.aborted && !calm()) await new Promise(done => setTimeout(done, 100));
+  window.removeEventListener('scroll', roll);
+  if (!ready || signal.aborted) { release(canvas); return null; }
+
+  const scene = createScene(canvas, links.map((_, i) => ({ picture: pictures[i], video: films[i], ratio: RATIOS[i] })));
+  const events = new AbortController(), on = (el, type, act, options) => el.addEventListener(type, act, { ...options, signal: events.signal });
+  let width = 0, height = 0, feet = 0, room = 0, pixels = 1300000;
+  let front = REEL, hover = -1, turned = -1e9, waiting = 0;
+  let t = 0, last = 0, frames = 0, gaps = 0, asked = 0, inView = true, gone = false;
+  let progress = 0, shown = 1, mouse = [0, 0], pointer = null;
+  const placed = links.map(() => [-9, -9, -9, -9]);
+
+  const scrolled = () => { const b = hero.getBoundingClientRect(); return clamp(-b.top / Math.max(1, b.height - view.clientHeight)); };
+  function measure() {
+    const top = view.getBoundingClientRect().top;
+    ({ feet, room } = stage(text.getBoundingClientRect().bottom - top, buttons.getBoundingClientRect().top - top, width, height, isTall(width / height)));
+    view.style.setProperty('--feet', feet * height + 'px');
+  }
+  function fit() {
+    width = canvas.clientWidth; height = canvas.clientHeight;
+    scene.resize(pixels);
+    measure();
+  }
+
+  function draw(dt) {
+    scene.frame({ t, dt, progress, mouse, front, hover, feet, room });
+    frames++;
+    scene.boxes().forEach((b, i) => {
+      const box = [b.x, b.y, b.width, b.height];
+      if (box.every((v, k) => Math.abs(v - placed[i][k]) < 0.5)) return;
+      placed[i] = box;
+      Object.assign(items[i].style, { transform: `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)`, width: b.width.toFixed(1) + 'px', height: b.height.toFixed(1) + 'px' });
+    });
+    const flight = smooth(0, 1, progress);
+    name.style.transform = `translate3d(${(-mouse[0] * 16).toFixed(2)}px, ${(mouse[1] * 7 + flight * height * 0.42).toFixed(2)}px, 0) scale(${(1 + flight * 0.12).toFixed(4)})`;
+    const left = 1 - smooth(0.04, 0.28, scrolled());   // the text goes with the scroll itself, the camera glides after it
+    if (left !== shown) [text, foot, play].forEach(el => { el.style.opacity = left; el.style.pointerEvents = left > 0.2 ? '' : 'none'; });
+    shown = left;
+  }
+  // The film in the middle plays while the first screen is there. After a turn it waits until the group has come to rest,
+  // or the player has opened (520 ms).
+  function film() {
+    if (gone || !inView || progress > 0.8) silent.rest(null);
+    else if (performance.now() - turned > 600) silent.rest(films[front]);
+  }
+  function tick(now) {
+    asked = requestAnimationFrame(tick);
+    if (silent.held) return;                        // nothing moves behind the open player
+    const gap = last ? Math.min(now - last, 100) : 16.7, dt = Math.min(gap, 50) / 1000;   // a pause is not a slow device
+    last = now;
+    t += dt;
+    gaps += gap;
+    if (frames % 50 === 49) { handle.feed(gaps / 50); gaps = 0; if (gone) return; }
+    const goal = scrolled(), aim = pointer || [Math.sin(t * 0.32) * 0.45, Math.sin(t * 0.21) * 0.3];   // without a mouse it sways a little
+    progress = Math.abs(goal - progress) < 0.0005 ? goal : lerp(progress, goal, 1 - Math.exp(-dt * 9));
+    mouse = mouse.map((v, k) => lerp(v, aim[k], 1 - Math.exp(-dt * 4.5)));
+    draw(dt);
+    film();
+  }
+
+  function turn(i) {
+    i = (i + links.length) % links.length;
+    if (waiting || i === front) return;
+    front = i;
+    turned = performance.now();
+    play.textContent = 'Play ' + links[i].dataset.title;
+  }
+
+  const handle = {
+    get front() { return front; },
+    get frames() { return frames; },
+    get pixels() { return pixels; },
+    turn,
+    boxes: scene.boxes,
+    /* Ends all easing at once, with the mouse in the middle. */
+    settle() { progress = scrolled(); mouse = [0, 0]; draw(9); },
+    /* The mean gap between the last 50 frames, in ms. */
+    feed(mean) {
+      const next = pace(mean, pixels);
+      if (next === pixels) return;
+      if (!next) { destroy(); slow(); return; }
+      pixels = next;
+      scene.resize(pixels);
+    },
+    destroy,
+  };
+  function destroy() {
+    if (gone) return;
+    gone = true;
+    events.abort(); watcher.disconnect(); cancelAnimationFrame(asked);
+    film();
+    keepPlace(() => {
+      root.classList.remove('has-scene');
+      canvas.remove();
+      [name, text, foot, play, ...items].forEach(el => { el.style.cssText = ''; });
+      view.style.removeProperty('--feet');
+    });
+    play.textContent = 'Play ' + links[REEL].dataset.title;
+    view.scene = null;
+    scene.dispose();
+  }
+
+  /* Mouse, finger and keys */
+  let grip = null, moved = 0, byKey = false;
+  on(window, 'pointermove', e => {
+    if (e.pointerType === 'mouse') pointer = [clamp(e.clientX / window.innerWidth * 2 - 1, -1), clamp(1 - e.clientY / window.innerHeight * 2, -1)];
+    if (!e.buttons) grip = null;                    // let go outside the window
+    if (!grip) return;
+    const dx = e.clientX - grip.x, dy = e.clientY - grip.y;
+    moved = Math.max(moved, Math.hypot(dx, dy));
+    if (!grip.done && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { grip.done = true; turn(front + (dx < 0 ? 1 : -1)); }
+  }, { passive: true });
+  on(root, 'pointerleave', () => { pointer = null; });
+  on(view, 'pointerdown', e => { moved = 0; grip = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, done: false } : null; });
+  ['pointerup', 'pointercancel'].forEach(type => on(window, type, () => { grip = null; }));
+  links.forEach((a, i) => {
+    on(a, 'pointerenter', e => { if (e.pointerType === 'mouse') hover = i; });
+    on(a, 'pointerleave', () => { if (hover === i) hover = -1; });
+  });
+  // The page's own click opens the player at once: right for the screen in the middle and for Enter. Any other screen turns there first.
+  on(view, 'click', e => {
+    const i = links.findIndex(a => a.contains(e.target)), swiped = e.detail && moved >= 8;
+    if (!swiped && (i < 0 || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
+    if (!swiped && !waiting && (i === front || !e.detail)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (swiped || waiting) return;
+    turn(i);
+    waiting = setTimeout(() => { waiting = 0; open(links[i], links[i]); }, 520);
+  }, { capture: true });
+  on(document, 'pointerdown', () => { byKey = false; }, { capture: true });
+  on(document, 'keydown', e => {
+    if (e.key === 'Tab') byKey = true;
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step || silent.held || !inView || scrolled() > 0.28 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    turn(front + step);
+    if (links.includes(document.activeElement)) links[front].focus({ preventScroll: true });
+  });
+  on(view, 'focusin', e => {
+    if (!byKey) return;
+    if (scrolled() > 0.04) window.scrollTo({ top: 0 });
+    if (links.includes(e.target)) turn(links.indexOf(e.target));
+  });
+
+  on(window, 'resize', () => {
+    if (canvas.clientWidth === width && canvas.clientHeight === height) return;   // only the address bar of a phone came or went
+    fit();
+    handle.settle();
+  });
+  on(canvas, 'webglcontextlost', e => {
+    e.preventDefault();                             // asks for it back
+    destroy();
+    canvas.addEventListener('webglcontextrestored', () => { release(canvas); back(); }, { once: true });
+  });
+  const watcher = new IntersectionObserver(entries => {
+    inView = entries[entries.length - 1].isIntersecting;
+    film();
+    cancelAnimationFrame(asked);
+    if (inView) asked = requestAnimationFrame(tick);
+  });
+
+  /* The change itself: everything in one step, so that nothing flashes. In tall windows the screens begin where the flat pictures stand. */
+  const top = view.getBoundingClientRect(), flat = links.map(a => a.getBoundingClientRect()).map(b => ({ x: b.left - top.left, y: b.top - top.top, width: b.width, height: b.height }));
+  keepPlace(() => {
+    find('.hero__stage').before(canvas);
+    root.classList.add('has-scene');
+    fit();
+    if (isTall(width / height) && window.scrollY < 2) scene.start(flat);
+    progress = scrolled();
+    draw(0);
+  });
+  document.fonts.ready.then(() => { if (!gone) measure(); });
+  watcher.observe(view);
+  return (view.scene = handle);
 }
