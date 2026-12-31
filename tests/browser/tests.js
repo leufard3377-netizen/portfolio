@@ -6,7 +6,7 @@ const mtx = (win, el, pseudo) => new win.DOMMatrix(win.getComputedStyle(el, pseu
 const box = el => el.getBoundingClientRect();
 const docY = (win, el) => el.getBoundingClientRect().top + win.scrollY;
 const key = (win, doc, k, extra = {}) => doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
-const WIDE = [[1024, 650], [1024, 768], [1280, 600], [1366, 650], [1366, 768], [1440, 900], [1536, 730], [1920, 950], [1920, 1080], [2560, 1080]];
+const WIDE = [[1280, 540], [1024, 650], [1024, 768], [1280, 600], [1366, 650], [1366, 768], [1440, 900], [1536, 730], [1920, 950], [1920, 1080], [2560, 1080]];
 const TALL = [[360, 616], [390, 664], [390, 844], [768, 1024], [683, 650], [960, 950]];
 const NIGHT = { ink: 'rgb(5, 7, 11)', white: 'rgb(244, 247, 252)', silver: 'rgb(195, 204, 217)', steel: 'rgb(127, 140, 160)', ice: 'rgb(143, 176, 255)', blue: 'rgb(47, 107, 255)' };
 const nums = s => s.match(/[\d.]+/g).map(Number);
@@ -98,6 +98,16 @@ T.test('effects: the switch works at once, and the other page remembers it', asy
   localStorage.setItem('lv-effects', 'on');
   T.eq((await T.openSite({ page: 'how-i-work.html', motion: null })).doc.documentElement.classList.contains('anim'), true, 'and the other way round');
   localStorage.removeItem('lv-effects');
+});
+T.test('effects: a choice made on the other page counts after Back', async () => {   // the browser shows the page as it was left
+  const back = (win, persisted = true) => win.dispatchEvent(new win.PageTransitionEvent('pageshow', { persisted })), at = doc => [doc.documentElement.classList.contains('anim'), theSwitch(doc).getAttribute('aria-checked')];
+  localStorage.setItem('lv-effects', 'on'); const { win, doc } = await T.openSite({ motion: null }), told = [], errors = []; doc.addEventListener('effects', e => told.push(e.detail)); win.addEventListener('error', e => errors.push(e.message));
+  back(win); T.eq([at(doc), told], [[true, 'true'], []], 'nothing chosen anew: nothing happens');
+  localStorage.setItem('lv-effects', 'off'); back(win, false); T.eq(at(doc), [true, 'true'], 'a page that has just loaded knows its choice'); back(win); T.eq(at(doc), [false, 'false'], 'off');
+  localStorage.setItem('lv-effects', 'on'); back(win); T.eq([at(doc), told], [[true, 'true'], [false, true]], 'on, and the page is told');
+  localStorage.removeItem('lv-effects'); back(win); T.eq(at(doc), [true, 'true'], 'no choice: as it was');
+  Object.defineProperty(win, 'localStorage', { configurable: true, get() { throw new win.DOMException('blocked', 'SecurityError'); } }); back(win); T.eq([at(doc), errors], [[true, 'true'], []], 'nor with a blocked storage');
+  localStorage.setItem('lv-effects', 'off'); const fixed = await T.openSite({ motion: 'on' }); back(fixed.win); T.eq(at(fixed.doc), [true, 'true'], '?motion= in the address wins'); localStorage.removeItem('lv-effects');
 });
 T.test('effects: turned on, nothing in view disappears', async () => {
   // As high as this window: for an observer in a frame, the lower edge is that of the window around it.
@@ -365,6 +375,16 @@ T.test('contact: Copy email without a clipboard selects the address', async () =
     T.eq(errors, [], name + ': errors');
   }
 });
+T.test('touch: everything to tap on a phone is 44px high', async () => {
+  for (const page of ['index.html', 'how-i-work.html']) {
+    const { win, doc } = await T.openSite({ page, width: 390, height: 844, motion: 'off' }), small = [];
+    for (const el of $$(doc, 'a, button').filter(e => !e.closest('#lightbox') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.matches('.skip-link'))) {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' }); const b = box(el), x = b.left + b.width / 2, y = b.top + b.height / 2;
+      if (b.height < 44 && ![-21.5, 21.5].every(d => el.contains(doc.elementFromPoint(x, y + d)))) small.push(el.textContent.trim() + ' ' + b.height.toFixed(0));
+    }
+    T.eq(small, [], page);
+  }
+});
 T.test('contact: the year follows the calendar', async () => {
   const year = async now => {
     const { win, doc } = await T.openSite({ strip: 'main' });
@@ -380,7 +400,7 @@ T.test('contact: every text stands above the bright line', async () => {
   const c = document.createElement('canvas'); c.width = 1; c.height = 540;
   const x = c.getContext('2d'); x.drawImage(picture, 0, 0, 1, 540);
   const rows = [...Array(540).keys()].map(y => lum(x.getImageData(0, y, 1, 1).data)), line = rows.indexOf(Math.max(...rows)) / 540;
-  for (const page of ['index.html', 'how-i-work.html']) for (const [width, height] of [...WIDE, ...TALL]) {
+  for (const page of ['index.html', 'how-i-work.html']) for (const [width, height] of [...WIDE, [1920, 700], ...TALL]) {
     const { win, doc } = await T.openSite({ page, width, height, motion: 'off' }), at = page + ' ' + width + 'x' + height;
     win.dispatchEvent(new win.Event('beforeprint')); // loads the picture
     const b = box($(doc, '#contact')), css = win.getComputedStyle($(doc, '#contact')), scale = Math.max(b.width / 1920, b.height / 1080);
@@ -573,11 +593,11 @@ T.test('first screen: same places as the scene', async () => {
 });
 T.test('first screen: a low window', async () => {
   const { win, doc } = await T.openSite({ width: 844, height: 390, motion: 'off' }), view = box($(doc, '.hero__view'));
-  T.eq([view.top, view.height], [0, 560], 'its top and height');
+  T.eq([view.top, view.height], [0, 540], 'its top and height');
   for (const el of $$(doc, '.hero__name, .hero__text, .hero__cta, .hero__play, .hero__facts, .hero__screens .card__media')) {
-    const b = box(el); T.assert(b.top >= 0 && b.bottom <= 560 && b.left >= 0 && b.right <= 844, 'whole: ' + el.className + ' ' + [b.left, b.top, b.right, b.bottom].map(Math.round));
+    const b = box(el); T.assert(b.top >= 0 && b.bottom <= 540 && b.left >= 0 && b.right <= 844, 'whole: ' + el.className + ' ' + [b.left, b.top, b.right, b.bottom].map(Math.round));
   }
-  T.assert(box($(doc, '#work')).top >= 560, 'the work begins below it'); T.assert(doc.documentElement.scrollHeight > 1000, 'the page scrolls');
+  T.assert(box($(doc, '#work')).top >= 540, 'the work begins below it'); T.assert(doc.documentElement.scrollHeight > 1000, 'the page scrolls');
 });
 T.test('first screen: opens its film', async () => {
   const { win, doc } = await T.openSite({ motion: 'off' });

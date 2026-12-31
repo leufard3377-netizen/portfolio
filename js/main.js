@@ -122,21 +122,24 @@
     change();
     if (here) window.scrollBy({ top: top(here) - before, behavior: 'instant' });
   }
-  effects.addEventListener('click', () => {
-    const on = !effectsOn();
+  function setEffects(on) {
     keepPlace(() => {
       if (on) reveals.filter(el => el.getBoundingClientRect().top < window.innerHeight).forEach(reveal);
       root.classList.toggle('anim', on);
       tellSwitch();
       document.dispatchEvent(new CustomEvent('effects', { detail: on }));
     });
+  }
+  effects.addEventListener('click', () => {
+    const on = !effectsOn();
+    setEffects(on);
     try { localStorage.setItem('lv-effects', on ? 'on' : 'off'); } catch (e) { /* blocked: the choice lasts for this page */ }
   });
   tellSwitch();
 
   /* ---------- Where the first screen can stand in 3D (home page) ---------- */
   const view = $('.hero__view');
-  const highEnough = window.matchMedia('(min-height: 560px)');
+  const highEnough = window.matchMedia('(min-height: 540px)');
   const savesData = () => !!(navigator.connection && navigator.connection.saveData);
   let tooSlow = false;
   const in3D = () => !!view && effectsOn() && !tooSlow && highEnough.matches && !!window.WebGL2RenderingContext && !/[?&]scene=off\b/.test(location.search);
@@ -223,6 +226,9 @@
       this.held = on;
       if (this.wanted) (on ? halt : run)(this.wanted);
     },
+    wake() { // the browser may have stopped it
+      if (this.wanted && !this.held) run(this.wanted);
+    },
   };
   function run(video) {
     if (!video.hasAttribute('src')) video.src = video.parentElement.dataset.videos.trim().split(/\s+/)[0];
@@ -253,6 +259,18 @@
     };
     if (canvas) step();
   }
+
+  /* ---------- Back again ---------- */
+  // After Back the browser shows this page as it was left. A choice made on the other page counts here too, unless the
+  // address fixes it, and the film goes on. It also goes on when a phone returns from another app.
+  window.addEventListener('pageshow', e => {
+    if (!e.persisted) return;
+    let chosen = null;
+    try { chosen = localStorage.getItem('lv-effects'); } catch (x) { /* blocked: as it was */ }
+    if (/^(on|off)$/.test(chosen) && (chosen === 'on') !== effectsOn() && !/[?&]motion=(on|off)\b/.test(location.search)) setEffects(chosen === 'on');
+    silent.wake();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) silent.wake(); });
 
   /* ---------- Video cards ---------- */
   // One card at most stands in front: the one under the mouse, or in a row to swipe the one in the middle.
@@ -481,7 +499,7 @@
       player.load();
       root.classList.remove('is-locked');
       root.style.removeProperty('--scrollbar');
-      opener.focus();
+      opener.focus({ preventScroll: true }); // on a phone turned to watch, the page must not run away
       silent.hold(false);
     }, effectsOn() ? 400 : 0);
   }

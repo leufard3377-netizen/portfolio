@@ -21,11 +21,14 @@ const halfView = tall => Math.tan((tall ? 0.92 : 0.70) / 2);
 /* Mean gap between frames in ms and the pixels drawn now give the pixels from now on. 0: this device cannot do it. */
 export function pace(mean, pixels) {
   if (mean <= 21) return pixels;
-  if (pixels > FLOOR_PIXELS) return Math.max(FLOOR_PIXELS, Math.round(pixels * 0.72));
-  return mean > 33.3 ? 0 : pixels;
+  if (mean > 80) return 0;
+  const slow = mean > 36;                           // an even 30 pictures a second (33.3 ms), as devices draw when they save energy, will do
+  if (pixels > FLOOR_PIXELS) return slow ? FLOOR_PIXELS : Math.max(FLOOR_PIXELS, Math.round(pixels * 0.72));
+  return slow ? 0 : pixels;
 }
 
-/* Where the middle screen stands (feet) and how high it may be (room), as shares of the window's height. */
+/* Where the middle screen stands (feet) and how high it may be (room), as shares of the window's height.
+   textEnd, buttons: where the text above the screens ends and where the buttons below them begin, in px. */
 export function stage(textEnd, buttons, width, height, tall) {
   if (!tall) return { feet: FEET.wide, room: FEET.wide - (textEnd + 12) / height };
   const room = Math.min(buttons - textEnd - 68, width * 0.4 * 16 / 9);   // 12px under the text, 56px for the play button
@@ -189,7 +192,7 @@ void main(){
   c+=mix(vec3(.46,.53,.66),vec3(.72,.83,1.),clamp(L*1.4,0.,1.))*line*(.13+.42*fog*(.35+.65*moon)+min(L,1.6)*.55);
   o=vec4(mix(vec3(.045,.075,.150),c,clamp(fog+.12,0.,1.)),1.);}`;
 const FLOOR_V = `in vec3 a;uniform mat4 vp;out vec3 P;void main(){P=a;gl_Position=vp*vec4(a,1.);}`;
-const FLOOR_F = `in vec3 P;out vec4 o;uniform vec3 eye,C[6],R[6],U[6];uniform float D[6],t,shore,mouse,head,power;
+const FLOOR_F = `in vec3 P;out vec4 o;uniform vec3 eye,C[6],R[6],U[6];uniform float D[6],t,shore,mouse,head,power,low,soft;
 uniform sampler2D ripples,s0,s1,s2,s3,s4,s5;
 vec3 mirrored(sampler2D tx,int i,vec3 d){                                    // what a ray from the floor sees of one screen
   if(D[i]<.01)return vec3(0.);
@@ -202,7 +205,8 @@ void main(){
   vec3 V=normalize(P-eye),n=normalize(vec3(w.x*.045,1.,w.y*.085)),d=reflect(V,n);
   float shine=.34+.60*pow(1.-max(0.,-V.y),4.);
   vec3 c=vec3(.010,.014,.024)+vec3(.035,.062,.135)*shine*exp(-max(d.y,0.)*5.);
-  c+=(mirrored(s0,0,d)+mirrored(s1,1,d)+mirrored(s2,2,d)+mirrored(s3,3,d)+mirrored(s4,4,d)+mirrored(s5,5,d))*shine*.95;
+  c+=(mirrored(s0,0,d)+mirrored(s1,1,d)+mirrored(s2,2,d)+mirrored(s3,3,d)+mirrored(s4,4,d)+mirrored(s5,5,d))*shine*.95
+    *mix(.45,1.,smoothstep(low,low+soft,gl_FragCoord.y));                     // quiet behind the small print
   float q=P.z-shore,k=(shore-P.z)/min(d.z,-1e-3),y=max(d.y*k,0.),x=P.x+d.x*k;
   float spot=.55+1.3*exp(-pow((x-mouse)*.26,2.))+2.6*exp(-pow((x-head)*.36,2.));
   c+=(vec3(.10,.24,.95)*(.62/(1.+q*q*.55)+.30*exp(-y*1.7))+vec3(.62,.76,1.)*exp(-y*9.)*.55)*spot*power*shine;
@@ -222,12 +226,13 @@ const SCREEN_F = `in vec2 uv;out vec4 o;uniform sampler2D tx;uniform vec2 size;u
 void main(){vec2 q=(uv-.5)*size,b=abs(q)-size*.5+.06;float d=length(max(b,0.))+min(max(b.x,b.y),0.)-.06,w=fwidth(d);
   vec3 c=texture(tx,uv).rgb*dim;float s=max(1.-abs((uv.x*.8+uv.y*.35)-sheen)*2.6,0.);c+=vec3(.55,.66,.95)*s*s*.07;
   c=mix(c,vec3(.62,.74,1.)*(.38+lit*.62),smoothstep(-w*2.4,-w*.6,d)*.85);o=vec4(c,1.)*(1.-smoothstep(-w,0.,d))*seen;}`;
-const GLOW_F = `in vec2 uv;out vec4 o;uniform sampler2D tx;uniform vec2 size;uniform float amount;
+const GLOW_F = `in vec2 uv;out vec4 o;uniform sampler2D tx;uniform vec2 size;uniform float amount,high,soft;
 void main(){float d=length(max(abs(uv-.5)-.5,0.)*size);vec3 c=textureLod(tx,clamp(uv,.08,.92),6.).rgb;
-  vec2 e=smoothstep(vec2(0.),vec2(.18),min(uv+.55,1.55-uv)/2.1);o=vec4(c*exp(-d*2.4)*amount*e.x*e.y,0.);}`;
+  vec2 e=smoothstep(vec2(0.),vec2(.18),min(uv+.55,1.55-uv)/2.1);o=vec4(c*exp(-d*2.4)*amount*e.x*e.y*mix(1.,.45,smoothstep(high-soft,high,gl_FragCoord.y)),0.);}`;
 
 /* ---------- The graphics chip ---------- */
-const contextOf = canvas => canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' });
+// chipOnly: none from a browser that draws in software, a few pictures a second. Later calls get the same one, whatever they ask for.
+const contextOf = (canvas, chipOnly = false) => canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: chipOnly });
 const PROGRAMS = [[LAND_V, LAND_F], [FLOOR_V, FLOOR_F], [LINE_V, LINE_F], [SCREEN_V, SCREEN_F], [SCREEN_V, GLOW_F]];
 const begun = new WeakMap();                        // canvas: its programs, which the chip compiles on its own
 function compile(canvas, gl) {
@@ -388,14 +393,14 @@ export function createScene(canvas, screens) {
     });
   }
 
-  function paintScreens(mx) {
+  function paintScreens(mx, high, soft) {
     const order = list.filter(s => s.alpha > 0.01 && s.depth > 0.1).sort((p, q) => q.depth - p.depth);
     gl.disable(gl.DEPTH_TEST);                      // nothing ever stands in front of them, and flat ones may reach below the floor
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     for (const s of order) {
       const amount = (s.place.near * 0.75 + s.hover * 0.35) * s.alpha;
       if (amount > 0.01) for (const [tx, much] of [[s.texture, 1 - s.shown], [s.film, s.shown]]) {
-        if (much) { drawGlow({ vp, C: s.C, R: s.R, U: s.U, grow: 2.1, size: [s.w, s.h], amount: amount * much, tx }); square.draw(); }
+        if (much) { drawGlow({ vp, C: s.C, R: s.R, U: s.U, grow: 2.1, size: [s.w, s.h], amount: amount * much, high, soft, tx }); square.draw(); }
       }
     }
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -435,8 +440,9 @@ export function createScene(canvas, screens) {
       });
     },
 
-    /* t: seconds since the scene began. dt: seconds since the last frame; 9 puts everything in its place at once. */
-    frame({ t, dt, progress, mouse, front, hover, feet, room }) {
+    /* t: seconds since the scene began. dt: seconds since the last frame; 9 puts everything in its place at once.
+       quiet: text stands above the first and below the second of these shares of the window's height, so glow and reflections fade there. */
+    frame({ t, dt, progress, mouse, front, hover, feet, room, quiet = [-1, 2] }) {
       const tall = isTall(view.aspect), time = t + 2;   // the light begins where the still picture shows it
       feetNow = feetNow === null ? feet : lerp(feetNow, feet, 1 - Math.exp(-dt * 5.5));
       const eye = camera(progress, mouse, tall), power = (1 + 0.06 * Math.sin(time * 2.1)) * (1 - 0.5 * smooth(0, 1, progress));
@@ -447,8 +453,9 @@ export function createScene(canvas, screens) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 0); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const [high, low] = quiet.map(share => (1 - share) * canvas.height), soft = canvas.height * 0.06;
       const six = key => Array.from({ length: 6 }, (_, i) => (list[i] ? list[i][key] : [0, 0, 0])).flat();
-      drawFloor({ ...light, t: time, ripples, C: six('C'), R: six('R'), U: six('U'), D: Array.from({ length: 6 }, (_, i) => (list[i] ? list[i].dim * list[i].alpha : 0)),
+      drawFloor({ ...light, t: time, low, soft, ripples, C: six('C'), R: six('R'), U: six('U'), D: Array.from({ length: 6 }, (_, i) => (list[i] ? list[i].dim * list[i].alpha : 0)),
         ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => ['s' + i, list[i] ? (list[i].shown > 0.5 ? list[i].film : list[i].texture) : blank])) });
       floor.draw();
       drawLand(light); mountains.draw();
@@ -456,7 +463,7 @@ export function createScene(canvas, screens) {
       const scale = canvas.height / 900, size = [canvas.width, canvas.height];
       drawLine({ ...light, size, scale, width: 26 * scale, glow: 0 }); line.draw();
       drawLine({ ...light, size, scale, width: 130 * scale, glow: 1 }); line.draw();
-      paintScreens(mouse[0]);
+      paintScreens(mouse[0], high, soft);
     },
 
     /* Where the screens are in the window after the last frame, in CSS px. A screen behind the camera has no size. */
@@ -486,9 +493,9 @@ function release(canvas) {
 const nextFrame = () => new Promise(done => requestAnimationFrame(done));
 
 /* What takes long happens before the scene is built, while the page goes on: the chip compiles its programs, the land
-   grows a few rows per frame, the pictures are unpacked. False without WebGL 2. */
+   grows a few rows per frame, the pictures are unpacked. False without WebGL 2 on a graphics chip. */
 async function prepare(canvas, aspect, pictures) {
-  const gl = contextOf(canvas);
+  const gl = contextOf(canvas, true);
   if (!gl) return false;
   const programs = compile(canvas, gl), later = gl.getExtension('KHR_parallel_shader_compile');
   let since = performance.now();
@@ -518,26 +525,29 @@ export async function mount(view, { silent, open, keepPlace, signal, slow, back 
   canvas.setAttribute('aria-hidden', 'true');
 
   // Someone who is on the way is not moved: it waits until the page rests, at the top or with the first screen out of view.
-  let rolled = -1e9;
-  const roll = () => { rolled = performance.now(); }, calm = () => performance.now() - rolled > 150 && (window.scrollY < 2 || view.getBoundingClientRect().bottom <= 0);
+  // At rest: 150 ms of drawn frames without a scroll. A frame counts 50 ms at most, because a busy computer also stops in the middle of a glide.
+  let rest = Infinity, drawn = performance.now();
+  const roll = () => { rest = 0; }, calm = () => rest > 150 && (window.scrollY < 2 || view.getBoundingClientRect().bottom <= 0);
   window.addEventListener('scroll', roll, { passive: true });
   const ready = await prepare(canvas, view.clientWidth / view.clientHeight, pictures);
-  while (ready && !signal.aborted && !calm()) await new Promise(done => setTimeout(done, 100));
+  while (ready && !signal.aborted && !calm()) await new Promise(done => requestAnimationFrame(now => { rest += Math.min(now - drawn, 50); drawn = now; done(); }));
   window.removeEventListener('scroll', roll);
-  if (!ready || signal.aborted) { release(canvas); return null; }
+  if (!ready) return null;
+  if (signal.aborted) { release(canvas); return null; }
 
   const scene = createScene(canvas, links.map((_, i) => ({ picture: pictures[i], video: films[i], ratio: RATIOS[i] })));
   const events = new AbortController(), on = (el, type, act, options) => el.addEventListener(type, act, { ...options, signal: events.signal });
-  let width = 0, height = 0, feet = 0, room = 0, pixels = 1300000;
+  let width = 0, height = 0, feet = 0, room = 0, quiet = [], pixels = 1300000;
   let front = REEL, hover = -1, turned = -1e9, waiting = 0;
-  let t = 0, last = 0, frames = 0, gaps = 0, asked = 0, inView = true, gone = false;
+  let t = 0, last = 0, frames = 0, gaps = 0, spent = 0, counted = 0, asked = 0, inView = true, gone = false;
   let progress = 0, shown = 1, mouse = [0, 0], pointer = null;
   const placed = links.map(() => [-9, -9, -9, -9]);
 
   const scrolled = () => { const b = hero.getBoundingClientRect(); return clamp(-b.top / Math.max(1, b.height - view.clientHeight)); };
   function measure() {
-    const top = view.getBoundingClientRect().top;
-    ({ feet, room } = stage(text.getBoundingClientRect().bottom - top, buttons.getBoundingClientRect().top - top, width, height, isTall(width / height)));
+    const top = view.getBoundingClientRect().top, textEnd = text.getBoundingClientRect().bottom - top, row = buttons.getBoundingClientRect();
+    ({ feet, room } = stage(textEnd, row.top - top, width, height, isTall(width / height)));
+    quiet = [textEnd / height, (row.bottom - top) / height];
     view.style.setProperty('--feet', feet * height + 'px');
   }
   function fit() {
@@ -547,7 +557,7 @@ export async function mount(view, { silent, open, keepPlace, signal, slow, back 
   }
 
   function draw(dt) {
-    scene.frame({ t, dt, progress, mouse, front, hover, feet, room });
+    scene.frame({ t, dt, progress, mouse, front, hover, feet, room, quiet });
     frames++;
     scene.boxes().forEach((b, i) => {
       const box = [b.x, b.y, b.width, b.height];
@@ -570,11 +580,11 @@ export async function mount(view, { silent, open, keepPlace, signal, slow, back 
   function tick(now) {
     asked = requestAnimationFrame(tick);
     if (silent.held) return;                        // nothing moves behind the open player
-    const gap = last ? Math.min(now - last, 100) : 16.7, dt = Math.min(gap, 50) / 1000;   // a pause is not a slow device
+    const since = last ? now - last : 16.7, gap = Math.min(since, 100), dt = Math.min(gap, 50) / 1000;   // a pause is not a slow device
     last = now;
     t += dt;
-    gaps += gap;
-    if (frames % 50 === 49) { handle.feed(gaps / 50); gaps = 0; if (gone) return; }
+    gaps += gap; spent += Math.min(since, 1000); counted++;
+    if (counted === 50 || spent > 3000) { handle.feed(gaps / counted); gaps = spent = counted = 0; if (gone) return; }
     const goal = scrolled(), aim = pointer || [Math.sin(t * 0.32) * 0.45, Math.sin(t * 0.21) * 0.3];   // without a mouse it sways a little
     progress = Math.abs(goal - progress) < 0.0005 ? goal : lerp(progress, goal, 1 - Math.exp(-dt * 9));
     mouse = mouse.map((v, k) => lerp(v, aim[k], 1 - Math.exp(-dt * 4.5)));
@@ -598,7 +608,7 @@ export async function mount(view, { silent, open, keepPlace, signal, slow, back 
     boxes: scene.boxes,
     /* Ends all easing at once, with the mouse in the middle. */
     settle() { progress = scrolled(); mouse = [0, 0]; draw(9); },
-    /* The mean gap between the last 50 frames, in ms. */
+    /* The mean gap between the last 50 frames, or those of the last 3 s, in ms. */
     feed(mean) {
       const next = pace(mean, pixels);
       if (next === pixels) return;
@@ -625,29 +635,31 @@ export async function mount(view, { silent, open, keepPlace, signal, slow, back 
   }
 
   /* Mouse, finger and keys */
-  let grip = null, moved = 0, byKey = false;
+  let grip = null, moved = 0, swiped = false, byKey = false;
   on(window, 'pointermove', e => {
     if (e.pointerType === 'mouse') pointer = [clamp(e.clientX / window.innerWidth * 2 - 1, -1), clamp(1 - e.clientY / window.innerHeight * 2, -1)];
     if (!e.buttons) grip = null;                    // let go outside the window
     if (!grip) return;
     const dx = e.clientX - grip.x, dy = e.clientY - grip.y;
     moved = Math.max(moved, Math.hypot(dx, dy));
-    if (!grip.done && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { grip.done = true; turn(front + (dx < 0 ? 1 : -1)); }
+    if (!grip.done && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { grip.done = swiped = true; turn(front + (dx < 0 ? 1 : -1)); }
   }, { passive: true });
   on(root, 'pointerleave', () => { pointer = null; });
-  on(view, 'pointerdown', e => { moved = 0; grip = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, done: false } : null; });
+  on(view, 'pointerdown', e => { moved = 0; swiped = false; grip = e.button === 0 ? { x: e.clientX, y: e.clientY, done: false } : null; });
+  on(window, 'pointerdown', e => { if (!e.isPrimary) grip = null; });   // two fingers enlarge the page
   ['pointerup', 'pointercancel'].forEach(type => on(window, type, () => { grip = null; }));
   links.forEach((a, i) => {
     on(a, 'pointerenter', e => { if (e.pointerType === 'mouse') hover = i; });
     on(a, 'pointerleave', () => { if (hover === i) hover = -1; });
   });
   // The page's own click opens the player at once: right for the screen in the middle and for Enter. Any other screen turns there first.
+  // Whoever has just turned the group, or pushed a screen further than a finger trembles (a browser allows a tap 15px), meant no click.
   on(view, 'click', e => {
-    const i = links.findIndex(a => a.contains(e.target)), swiped = e.detail && moved >= 8;
-    if (!swiped && (i < 0 || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
-    if (!swiped && !waiting && (i === front || !e.detail)) return;
+    const i = links.findIndex(a => a.contains(e.target)), pushed = e.detail && (swiped || (i >= 0 && moved >= 16));
+    if (!pushed && (i < 0 || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
+    if (!pushed && !waiting && (i === front || !e.detail)) return;
     e.preventDefault(); e.stopPropagation();
-    if (swiped || waiting) return;
+    if (pushed || waiting) return;
     turn(i);
     waiting = setTimeout(() => { waiting = 0; open(links[i], links[i]); }, 520);
   }, { capture: true });

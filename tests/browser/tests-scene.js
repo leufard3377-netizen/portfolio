@@ -2,7 +2,7 @@
 const ROOM = {   // window: [the text ends, the buttons begin] in px, measured on the page
   '360x616': [245, 497], '390x664': [256, 543], '390x844': [279, 705], '768x1024': [415, 899],
   '683x650': [189, 553], '960x950': [248, 827],
-  '1024x650': [217, 551], '1024x768': [232, 651], '1280x600': [229, 503], '1366x650': [245, 551], '1366x768': [264, 651],
+  '1280x540': [221, 443], '1024x650': [217, 551], '1024x768': [232, 651], '1280x600': [229, 503], '1366x650': [245, 551], '1366x768': [264, 651],
   '1440x900': [290, 779], '1536x730': [275, 615], '1920x950': [342, 827], '1920x1080': [360, 953], '2560x1080': [381, 953],
 };
 const RATIOS = [9 / 16, 9 / 16, 16 / 9, 9 / 16, 9 / 16, 9 / 16];
@@ -61,8 +61,10 @@ const GREY = Array(6).fill('#808080');
 
 T.test('scene: pace lowers the sharpness first and gives up last', async () => {
   const { pace } = await engine();
-  T.eq([[16.7, 1300000], [21, 1300000], [25, 1300000], [40, 1300000], [25, 600000], [25, 500000], [33, 500000], [40, 500000]].map(a => pace(...a)),
+  T.eq([[16.7, 1300000], [21, 1300000], [25, 1300000], [36, 1300000], [25, 600000], [25, 500000], [36, 500000], [40, 500000]].map(a => pace(...a)),
     [1300000, 1300000, 936000, 936000, 500000, 500000, 500000, 0]);
+  T.eq([1300000, 700000, 500000].map(pixels => pace(1000 / 30, pixels) > 0), [true, true, true], 'an even 30 pictures a second, as phones and laptops draw when they save energy, are enough');
+  T.eq([pace(40, 1300000), pace(81, 1300000), pace(81, 500000)], [500000, 0, 0], 'far too slow: to the floor at once, or away');
 });
 T.test('scene: stage finds the room between the text and the buttons', async () => {
   const { stage } = await engine();
@@ -236,6 +238,28 @@ T.test('scene: the floor mirrors the screens', async () => {
   const red = await onCanvas(1280, 720, await screensOf(Array(6).fill('#ff0000')), reds), bare = await onCanvas(1280, 720, [], reds);
   red.forEach((r, i) => T.assert(r > bare[i] + 15, 'under screen ' + i + ' it is redder: ' + bare[i] + ' to ' + r));
 });
+// Sentence, facts: their colour against the brightest 2 % of what is drawn behind them, whatever stands in the middle. 4.5 is the limit of WCAG AA.
+T.test('scene: the texts stay readable on every video', async () => {
+  const { win, doc, frame } = await T.openSite({ motion: 'off' }), pictures = await Promise.all($$(doc, '.hero__screens .card__poster').map(img => pictureOf(win, img))), { createScene, stage } = await engine();
+  const canvas = document.createElement('canvas'), copy = document.createElement('canvas'); canvas.style.cssText = 'position:fixed;left:0;top:0'; document.body.append(canvas);
+  const scene = createScene(canvas, pictures.map((picture, i) => ({ picture, video: null, ratio: RATIOS[i] }))), light = (r, g, b) => [r, g, b].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, k) => sum + v * [0.2126, 0.7152, 0.0722][k], 0);
+  try {
+    for (const [w, h] of [[1280, 600], [1366, 650], [1920, 950], [390, 664], [390, 844], [960, 950]]) {
+      frame.style.width = w + 'px'; frame.style.height = h + 'px'; await T.frames(win, 2); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; scene.resize(500000);
+      const texts = $$(doc, '.hero__tag, .hero__facts li').map(el => ({ text: el.textContent, b: letters(el), own: light(...win.getComputedStyle(el).color.match(/\d+/g).slice(0, 3).map(Number)) }));
+      const { feet, room } = stage(letters($(doc, '.hero__tag')).bottom, box($(doc, '.hero__cta')).top, w, h, w / h <= 1.25), low = [];
+      for (let front = 0; front < 6; front++) for (const t of [0, 1.7, 3.4, 5.1]) {
+        scene.frame({ t, dt: 9, progress: 0, mouse: [0, 0], front, hover: -1, feet, room, quiet: [letters($(doc, '.hero__tag')).bottom / h, box($(doc, '.hero__cta')).bottom / h] });
+        copy.width = w; copy.height = h; const x = copy.getContext('2d', { willReadFrequently: true }); x.fillStyle = NIGHT.ink; x.fillRect(0, 0, w, h); x.drawImage(canvas, 0, 0, w, h);
+        for (const { text, b, own } of texts) {
+          const d = x.getImageData(b.left, b.top + 3, b.width, b.height - 6).data, all = []; for (let p = 0; p < d.length; p += 4) all.push(light(d[p], d[p + 1], d[p + 2]));
+          const behind = all.sort((a, c) => a - c)[Math.floor(all.length * 0.98)], ratio = (own + 0.05) / (behind + 0.05); if (ratio < 4.9) low.push(ratio.toFixed(1) + ' "' + text.slice(0, 12) + '" with ' + front + ' at ' + t + ' s');
+        }
+      }
+      T.eq(low, [], w + 'x' + h);
+    }
+  } finally { scene.dispose(); canvas.remove(); }
+});
 T.test('scene: a loop replaces its picture once it has a frame, and hands back', async () => {
   const screens = await screensOf(GREY), film = src => Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, src });
   screens[REEL].video = film('/assets/video/loops/showreel.mp4');
@@ -326,9 +350,9 @@ T.test('scene: text first', async () => {
   const { win, doc } = await withScene({ ...COMPUTER, unseen: true }), file = asked(win, 'js/scene.js');
   T.eq(file.length, 1, 'asked for once');
   const drawn = win.performance.getEntriesByName('first-contentful-paint')[0], loaded = win.performance.timing.loadEventEnd - win.performance.timeOrigin;
-  T.assert(file[0].startTime >= (drawn ? drawn.startTime : loaded + 950), 'after the first text: ' + file[0].startTime + ', text at ' + (drawn && drawn.startTime));
+  T.assert(file[0].startTime >= Math.min(drawn ? drawn.startTime : Infinity, loaded + 950), 'after the first text, or a second after loading: ' + file[0].startTime + ', text at ' + (drawn && drawn.startTime));
   T.assert(asked(win, 'js/scene.js')[0].name.includes('?v='), 'with the version mark of the page');
-  for (const [why, options, change] of [['How I Work', { page: 'how-i-work.html' }], ['Effects off', { motion: 'off' }], ['a low window', { height: 540 }], ['switched off in the address', { scene: false }],
+  for (const [why, options, change] of [['How I Work', { page: 'how-i-work.html' }], ['Effects off', { motion: 'off' }], ['a low window', { height: 530 }], ['switched off in the address', { scene: false }],
     ['no WebGL 2', { motion: 'off' }, site => { site.win.WebGL2RenderingContext = undefined; theSwitch(site.doc).click(); }]]) {
     const site = await T.openSite({ ...COMPUTER, ...options });
     if (change) change(site);
@@ -415,11 +439,29 @@ T.test('scene: a click turns and opens', async () => {
   let left = null; win.addEventListener('click', e => { left = !e.defaultPrevented; e.preventDefault(); }, { once: true });
   press(win, links[1], { ctrlKey: true }); await T.wait(600); T.eq([left, scene.front, isOpen(doc)], [true, 4, false], 'Ctrl-click is the browser\'s');
 });
+T.test('scene: a tap with an unsteady finger counts', async () => {   // up to 15px the browser calls it a tap
+  const { win, doc, view, scene, links, play } = await withScene(PHONE_3D), buttons = $$(view, '.hero__foot .btn'), went = [];
+  win.addEventListener('click', e => { went.push(!e.defaultPrevented); if (buttons.includes(e.target)) e.preventDefault(); });
+  const closed = async () => { $(doc, '.lightbox__close').click(); await T.waitFor(() => $(doc, '#lightbox').hidden, 1500, 'closed'); };
+  for (const el of buttons) for (const dx of [9, 15]) { drag(win, el, dx); press(win, el); }
+  T.eq(went, [true, true, true, true], 'View work and Contact lead on');
+  drag(win, play, 14); press(win, play); T.eq(isOpen(doc), true, 'the play button opens'); await closed();
+  drag(win, links[REEL], 14); press(win, links[REEL]); T.eq(isOpen(doc), true, 'the screen in the middle too'); await closed();
+  went.length = 0; drag(win, buttons[0], 30, 'mouse'); press(win, buttons[0]); T.eq(went, [true], 'a mouse that slides on the button');
+  went.length = 0; drag(win, buttons[0], -60, 'mouse'); press(win, buttons[0]); T.eq([scene.front, went], [REEL + 1, []], 'whoever turns the group clicks nothing');
+});
+T.test('scene: two fingers belong to the browser', async () => {
+  const { win, view, scene } = await withScene(PHONE_3D), send = (type, id, x, target = view) => target.dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: id, isPrimary: id === 1, button: 0, buttons: 1, clientX: x, clientY: 400 }));
+  for (const [where, target] of [['on the first screen', view], ['beside it', win.document.body]]) {
+    send('pointerdown', 1, 100); send('pointerdown', 2, 300, target); send('pointermove', 2, 360, target); send('pointermove', 1, 20); T.eq(scene.front, REEL, 'the second finger ' + where + ': no swipe'); send('pointercancel', 1, 20); send('pointercancel', 2, 360, target);
+  }
+  send('pointerdown', 1, 300); send('pointermove', 1, 200); T.eq(scene.front, REEL + 1, 'one finger swipes again');
+});
 T.test('scene: swipe, drag and arrow keys', async () => {
   const { win, doc, view, scene, links } = await withScene();
   drag(win, links[REEL], -60); T.eq(scene.front, 3, 'swiped to the left: the next one');
   drag(win, view, 60, 'mouse'); T.eq(scene.front, 2, 'dragged to the right: the one before');
-  drag(win, view, -60, 'touch', 90); T.eq(scene.front, 2, 'a finger that scrolls turns nothing'); const hand = win.getComputedStyle(view); T.eq([hand.touchAction, hand.userSelect], ['pan-y', 'none'], 'sideways belongs to the scene, and no text gets marked');
+  drag(win, view, -60, 'touch', 90); T.eq(scene.front, 2, 'a finger that scrolls turns nothing'); const hand = win.getComputedStyle(view); T.eq([hand.touchAction, hand.userSelect], ['pan-y pinch-zoom', 'none'], 'sideways belongs to the scene, two fingers enlarge, and no text gets marked');
   drag(win, links[1], 25); press(win, links[1]); await T.wait(600); T.eq([scene.front, isOpen(doc)], [2, false], 'a small drag is neither a swipe nor a click');
   for (const want of [1, 0, 5]) { typed(win, 'ArrowLeft'); T.eq(scene.front, want, 'arrow left'); }
   for (const want of [0, 1, 2]) { typed(win, 'ArrowRight'); T.eq(scene.front, want, 'arrow right'); }
@@ -464,6 +506,13 @@ T.test('scene: the picture stays until the loop has a frame', async () => {
   loop(3).setAttribute('src', 'assets/video/loops/there-is-none.mp4'); loop(3).load(); scene.turn(3); await T.wait(700); scene.settle();
   T.eq([scene.boxes()[3].source, errors], ['picture', 0], 'nothing turns black'); press(win, links[3]); T.eq([isOpen(doc), lbv(doc).getAttribute('src')], [true, 'assets/video/washweb.mp4'], 'the film opens all the same');
 });
+T.test('scene: its film goes on after a stop by the browser', async () => {   // Back from How I Work, or from another app on a phone
+  const { win, doc, links, loop } = await withScene(), reel = loop(REEL), runs = () => T.waitFor(() => !reel.paused, 1500, 'it plays'); await T.waitFor(() => !reel.paused, 4000, 'plays');
+  reel.pause(); win.dispatchEvent(new win.PageTransitionEvent('pageshow', { persisted: true })); await runs();
+  reel.pause(); Object.defineProperty(doc, 'hidden', { value: true, configurable: true }); doc.dispatchEvent(new win.Event('visibilitychange')); await T.wait(200); T.eq(reel.paused, true, 'not when the page goes out of sight'); delete doc.hidden;
+  doc.dispatchEvent(new win.Event('visibilitychange')); await runs();
+  press(win, links[REEL]); win.dispatchEvent(new win.PageTransitionEvent('pageshow', { persisted: true })); doc.dispatchEvent(new win.Event('visibilitychange')); await T.wait(200); T.eq([isOpen(doc), reel.paused], [true, true], 'but not behind the player');
+});
 T.test('scene: the player freezes it', async () => {
   const { win, doc, scene, links, loop, means } = await withScene(); await T.waitFor(() => !loop(REEL).paused && means.length, 6000, 'plays'); press(win, links[REEL]); await T.frames(win, 2);
   const still = scene.frames, n = means.length; await T.wait(2500); T.eq([scene.frames - still, loop(REEL).paused], [0, true], 'nothing moves behind it');
@@ -489,6 +538,16 @@ T.test('scene: the flight', async () => {
   T.eq([fade.position, fade.bottom, fade.pointerEvents, +fade.zIndex > +win.getComputedStyle($(view, 'canvas')).zIndex], ['absolute', '0px', 'none', true], 'over the canvas, at its foot');
   T.near(parseFloat(fade.top) + parseFloat(fade.height), box($(doc, '.hero')).height, 1, 'it hangs from the first screen, not from the page');
   await T.scrollToY(win, 0); await T.frames(win, 2); T.eq(parts.map(el => op(win, el)), ['1', '1', '1'], 'and back');
+});
+T.test('scene: a hitch on the way is not the end of it', async () => {   // a busy computer stops for a moment in the middle of a glide
+  const { win, doc } = await T.openSite(COMPUTER), root = doc.documentElement, end = performance.now() + 5000; let y = 1500, n = 0, cut = null, rolling = true;
+  (function roll() {
+    if (root.classList.contains('has-scene') && cut === null) cut = n;
+    win.scrollTo({ top: y += 2, behavior: 'instant' });
+    if (++n % 5 === 0) { const t = performance.now(); while (performance.now() - t < 250); }
+    if (performance.now() < end) win.requestAnimationFrame(roll); else rolling = false;
+  })();
+  await T.waitFor(() => !rolling, 9000, 'on the way'); T.eq(cut, null, 'the scene does not come in between'); await T.waitFor(() => hero(doc).scene, 4000, 'afterwards it comes');
 });
 T.test('scene: whoever is further down stays there', async () => {
   // A busy computer pauses in the middle of the glide. So this waits until Contact is in its place, and looks again later.
@@ -523,6 +582,17 @@ T.test('scene: slow device', async () => {
   feed(40); T.eq([view.scene || null, links.every(flat), theSwitch(doc).getAttribute('aria-checked'), doc.documentElement.classList.contains('anim')], [null, true, 'true', true], 'then the still version, and the rest goes on moving');
   frame.style.height = '500px'; await T.wait(200); frame.style.height = '720px'; await T.wait(1100); T.eq(view.scene || null, null, 'it does not come back with a new window size');
 });
+T.test('scene: a very slow device', async () => {   // two pictures a second: seconds count, not pictures
+  const { win, view, scene, links, feed } = await withScene();
+  win.requestAnimationFrame = f => win.setTimeout(() => f(win.performance.now()), 500); scene.feed = feed; const t0 = performance.now(); await T.waitFor(() => !view.scene, 7000, 'the still version'); T.assert(performance.now() - t0 > 2000, 'not after the first hitch'); T.eq(links.every(flat), true, 'with its pictures');
+});
+T.test('scene: none without a real graphics chip', async () => {   // a browser that draws in software says so, if asked
+  const wanted = [], errors = [], { win, doc } = await T.openSite(COMPUTER), own = win.HTMLCanvasElement.prototype.getContext;
+  win.addEventListener('error', e => errors.push(e.message)); win.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+  win.HTMLCanvasElement.prototype.getContext = function (type, options) { if (type !== 'webgl2') return own.call(this, type, options); wanted.push(!!(options && options.failIfMajorPerformanceCaveat)); return wanted[wanted.length - 1] ? null : own.call(this, type, options); };
+  await T.waitFor(() => wanted.length, 6000, 'asked'); await T.wait(1200);
+  T.eq([wanted, hero(doc).scene || null, $$(doc, '.hero__screens a').every(flat), errors], [[true], null, true, []], 'the still version, and no second try');
+});
 T.test('scene: a lost graphics chip', async () => {
   const { win, doc, view, scene, links } = await withScene(COMPUTER, unhelped), chip = $(view, '.hero__canvas').getContext('webgl2').getExtension('WEBGL_lose_context');
   chip.loseContext(); await T.waitFor(() => !view.scene, 2000, 'the still version'); T.eq([links.every(flat), $$(view, '.hero__canvas').length], [true, 0]); press(win, links[1]); T.eq(isOpen(doc), true, 'its links work');
@@ -540,6 +610,11 @@ T.test('scene: turned phone', async () => {
   const { win, doc, frame, view, links } = await withScene(PHONE_3D), turn = (w, h) => { frame.style.width = w + 'px'; frame.style.height = h + 'px'; };
   turn(844, 390); await T.waitFor(() => !view.scene, 1500, 'the low window stands still'); T.eq(links.every(flat), true, 'with its pictures');
   turn(390, 844); await T.waitFor(() => view.scene, 4000, 'upright again: 3D'); const c = $(view, '.hero__canvas'); const w = doc.documentElement.clientWidth; T.eq([c.clientWidth, c.clientHeight], [w, 844], 'in the right size'); T.near(c.width / c.height, w / 844, 0.01, 'not stretched');
+});
+T.test('scene: a phone turned to watch the showreel', async () => {
+  const { win, doc, frame, view, play } = await withScene(PHONE_3D), turn = async (w, h) => { frame.style.width = w + 'px'; frame.style.height = h + 'px'; await T.frames(win, 3); };
+  press(win, play); T.eq(isOpen(doc), true); await turn(844, 390); $(doc, '.lightbox__close').click(); await T.waitFor(() => $(doc, '#lightbox').hidden, 1500, 'closed'); T.eq([doc.activeElement, win.scrollY], [play, 0], 'the focus is back, and the page has not moved');
+  await turn(390, 844); await T.waitFor(() => view.scene, 4000, 'upright again: 3D'); T.eq(win.scrollY, 0, 'still at the top');
 });
 T.test('scene: answers the mouse', async () => {
   const { win, view, scene, links } = await withScene(), name = $(view, '.hero__name'), move = (x, y, pointerType) => view.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerType, clientX: x, clientY: y }));

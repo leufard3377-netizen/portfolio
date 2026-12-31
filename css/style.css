@@ -246,6 +246,7 @@ html:not(.js) .nav::after { opacity: 1; }
   line-height: 24px;
 }
 .nav__brand {
+  padding-block: 10px; /* 44px for a thumb */
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -374,6 +375,7 @@ html:not(.js) .nav::after { opacity: 1; }
      grows to 80px; where everything fits one row it stays 64px. */
   html:not(.js) { scroll-padding-top: 80px; }
   html:not(.js) .nav__inner { padding-block: 8px; }
+  html:not(.js) .nav__brand { padding-block: 0; }
   /* Four links in one row from 360px up, each still 40px high. */
   html:not(.js) .nav__links { column-gap: 20px; }
   html:not(.js) .nav__link { line-height: 24px; }
@@ -407,7 +409,7 @@ html:not(.js) .nav::after { opacity: 1; }
   container-type: size;
   height: 100vh;
   height: 100svh;
-  min-height: 560px;
+  min-height: 540px;
   overflow: hidden;
   background: url("../assets/img/scene/stars.webp") 50% 0 / 1600px 600px repeat-x, radial-gradient(70% 46% at 50% 66%, var(--sky-1) 0, var(--sky-2) 34%, var(--sky-3) 64%, var(--ink) 100%);
 }
@@ -558,6 +560,12 @@ html:not(.js) .hero__play { display: none; }
   .hero__foot { gap: 10px; }
   .hero__foot .btn { min-height: 44px; }
 }
+@media (max-height: 580px) {
+  .hero__foot {
+    gap: 5px;
+    padding-bottom: 10px;
+  }
+}
 /* Phones, tablets held upright and a window on half of the screen: the showreel on top, the five others in
    a line below it. The group takes the height that name, text and buttons leave, and the page grows if that
    is too little. */
@@ -652,7 +660,7 @@ html:not(.js) .hero__play { display: none; }
     position: relative;
     height: 210vh;
     height: 210svh;
-    min-height: 1176px;
+    min-height: 1134px;
     overflow: clip;
   }
   .has-scene .hero__view {
@@ -661,7 +669,7 @@ html:not(.js) .hero__play { display: none; }
     height: 100vh;
     height: 100svh;
     overflow: visible;
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
     -webkit-user-select: none;
     user-select: none;
   }
@@ -1259,7 +1267,7 @@ html:not(.js) .hero__play { display: none; }
   min-height: 92vh;
   min-height: 92svh;
   margin-top: var(--gap-section);
-  padding: 13vh 0 120px;
+  padding: 13vh 0 max(120px, 15.8vw + 16px); /* the line of the picture: in a low window the section grows, so that no text stands on it */
   background: url("../assets/img/scene/contact.webp") 50% 100% / cover no-repeat;
   text-align: center;
 }
@@ -1281,11 +1289,10 @@ html:not(.js) .hero__play { display: none; }
 }
 html:not(.js) .contact__copy { display: none; }
 .contact__copy { min-width: 150px; } /* "Copied" is shorter: the row must not jump */
-.contact__line { margin-top: 8px; }
-.contact__cta + .contact__line { margin-top: 20px; }
-.contact__line a {
+.contact__cta + .contact__line { margin-top: 14px; }
+.contact__line a { /* 44px for a thumb */
   display: inline-block;
-  padding-block: 4px;
+  padding-block: 10px;
 }
 .contact__line a,
 .about__more a { color: var(--ice); }
