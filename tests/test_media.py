@@ -17,8 +17,10 @@ EXPECTED_SIZES = {
 }
 # AI clips of the How I Work page, straight from the generator: played without sound, and without a colour tag of their own.
 AI_CLIPS = {"pool-failed", "pool-used", "driveway-failed", "driveway-used"}
-# Everything in BT.601 without a colour tag: those clips, and two ads whose edit left the tag out.
-UNTAGGED = AI_CLIPS | {"steam-brush", "betterblend"}
+# Everything in BT.601 without a colour tag: those clips, and three films whose edit left the tag out.
+UNTAGGED = AI_CLIPS | {"steam-brush", "betterblend", "salmon-recipe"}
+# Three films had black bars in some shots. One moment in each of those shots, in seconds.
+HAD_BARS = {"brightday": (12, 14), "aurelle": (15, 20, 29), "hair-peps": (16, 18, 21.5)}
 RED = (200, 60, 60)
 # The page's own pictures and films: one approved picture per card, in page order, and six silent loops for the first screen.
 CARDS = ["steam-brush", "hair-peps", "zunari", "luneva", "brightday", "aurelle", "bathroom", "washweb", "real-estate", "salmon-recipe",
@@ -130,6 +132,16 @@ class ColourTest(unittest.TestCase):
     def test_the_web_copies_of_untagged_films_carry_the_tags(self):
         for slug in UNTAGGED:
             self.assertEqual(colour_tags(ROOT / "assets/video" / f"{slug}.mp4"), ["bt709"] * 3, slug)
+
+class BarsTest(unittest.TestCase):
+    def test_the_corrected_films_fill_their_frame(self):
+        for slug, moments in HAD_BARS.items():
+            for at in moments:
+                picture = frame(ROOT / "assets/video" / f"{slug}.mp4", EXPECTED_SIZES[slug], at)[..., 0]
+                sides = {"top": picture[1], "bottom": picture[-2], "left": picture[:, 1], "right": picture[:, -2]}
+                for side, line in sides.items():
+                    with self.subTest(film=slug, at=at, side=side):
+                        self.assertGreater(line.mean(), 20, "a black bar")
 
 class SoundTest(unittest.TestCase):
     def test_audio_0_leaves_the_sound_out(self):
