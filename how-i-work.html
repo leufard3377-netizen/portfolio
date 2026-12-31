@@ -19,31 +19,27 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Leufard Vallega, AI video editor">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#05070B">
   <script>
-    (function (w, d) {
-      var r = d.documentElement, q = w.location.search;
-      var reduce = /[?&]motion=off(&|$)/.test(q) ||
-        (!/[?&]motion=on(&|$)/.test(q) && !!w.matchMedia && w.matchMedia('(prefers-reduced-motion: reduce)').matches);
-      r.classList.add('js');
-      if (!reduce) r.classList.add('anim');
-      w.setTimeout(function () {
-        if (!w.__lv) { r.classList.remove('js'); r.classList.remove('anim'); }
-      }, 3000);
-    })(window, document);
+    (function (d) {
+      var q = /[?&]motion=(on|off)\b/.exec(location.search), s = null;
+      try { s = localStorage.getItem('lv-effects'); } catch (e) {}
+      var on = q ? q[1] === 'on' : s === 'on' || s === 'off' ? s === 'on' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      d.classList.add('js');
+      if (on) d.classList.add('anim');
+      setTimeout(function () { if (!window.__lv) d.classList.remove('js', 'anim'); }, 3000);
+    })(document.documentElement);
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
-  <link rel="stylesheet" href="css/style.css">
-  <script src="js/main.js" defer></script>
+  <link rel="preload" href="assets/font/tiktok-sans.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="css/style.css?v=2">
+  <script src="js/main.js?v=2" defer></script>
 </head>
 <body>
   <div class="progress" aria-hidden="true"><div class="progress__bar"></div></div>
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="nav">
-    <div class="nav__inner container">
+    <div class="nav__inner">
       <a class="nav__brand" href="index.html">Leufard Vallega</a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Menu">
         <span class="nav__toggle-bar"></span>
@@ -51,13 +47,13 @@
       </button>
       <nav class="nav__menu" id="nav-menu" aria-label="Main">
         <ul class="nav__links">
-          <li><a class="nav__link" href="index.html">Home</a></li>
-          <li><a class="nav__link" href="index.html#about">About</a></li>
           <li><a class="nav__link" href="index.html#work">Work</a></li>
+          <li><a class="nav__link" href="index.html#about">About</a></li>
           <li><a class="nav__link is-active" href="how-i-work.html" aria-current="page">How I Work</a></li>
           <li><a class="nav__link" href="#contact">Contact</a></li>
         </ul>
         <span class="nav__indicator" aria-hidden="true"></span>
+        <button class="switch" type="button" role="switch" aria-checked="false">Effects<span class="switch__track" aria-hidden="true"></span></button>
       </nav>
     </div>
   </header>
@@ -65,6 +61,7 @@
   <main id="main">
     <section class="how">
       <div class="container">
+        <img class="how__land" src="assets/img/scene/contact.webp" alt="" width="1920" height="1080" decoding="async">
         <h1 class="how__title">How I Work</h1>
         <p class="how__lead">I set the brief, the budget and the rules. AI makes the clips and runs the edit. Then every piece gets checked, and what fails is fixed.</p>
 
@@ -107,7 +104,7 @@
             <div class="sheet__item sheet__item--failed"><img src="assets/img/how/piece-34.jpg" alt="Failed clip: the pool turned into a raised box" width="174" height="310"><svg class="sheet__cross" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l16 16M20 4L4 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></div>
             <div class="sheet__item"><img src="assets/img/how/piece-35.jpg" alt="" width="174" height="310"></div>
             <a class="sheet__item sheet__item--reel" href="assets/video/real-estate-1.mp4" data-title="The reel" data-videos="assets/video/real-estate-1.mp4"
-               data-w="608" data-h="1080" aria-label="Play the reel"><img src="assets/img/how/reel.jpg" alt="Cover of the finished reel" width="174" height="310"><span class="sheet__play" aria-hidden="true">&#9654;&#xFE0E;<span class="sheet__word"> The reel</span></span></a>
+               data-w="608" data-h="1080" aria-label="Play the reel"><img src="assets/img/how/reel.jpg" alt="Cover of the finished reel" width="174" height="310"><span class="sheet__play" aria-hidden="true"><span class="sheet__word">The reel</span></span></a>
           </div>
         </figure>
 
@@ -157,7 +154,7 @@
                   <img class="card__poster" src="assets/img/posters/pool-failed.jpg" alt="Villa with its pool turned into a raised box"
                        width="480" height="854" loading="lazy" decoding="async">
                   <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                  <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                  <span class="card__pill" aria-hidden="true">Play</span>
                   <span class="card__tag" aria-hidden="true">Failed</span>
                 </a>
               </div>
@@ -167,7 +164,7 @@
                   <img class="card__poster" src="assets/img/posters/pool-used.jpg" alt="The same villa with a flat pool in front of it"
                        width="480" height="854" loading="lazy" decoding="async">
                   <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                  <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                  <span class="card__pill" aria-hidden="true">Play</span>
                   <span class="card__tag card__tag--used" aria-hidden="true">Used</span>
                 </a>
               </div>
@@ -183,7 +180,7 @@
                   <img class="card__poster" src="assets/img/posters/driveway-failed.jpg" alt="Dusty car on a driveway that has turned into dark water"
                        width="608" height="1080" loading="lazy" decoding="async">
                   <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                  <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                  <span class="card__pill" aria-hidden="true">Play</span>
                   <span class="card__tag" aria-hidden="true">Failed</span>
                 </a>
               </div>
@@ -193,7 +190,7 @@
                   <img class="card__poster" src="assets/img/posters/driveway-used.jpg" alt="The same car on a dry concrete driveway"
                        width="608" height="1080" loading="lazy" decoding="async">
                   <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                  <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                  <span class="card__pill" aria-hidden="true">Play</span>
                   <span class="card__tag card__tag--used" aria-hidden="true">Used</span>
                 </a>
               </div>
@@ -239,7 +236,7 @@
               <img class="card__poster" src="assets/img/how/opening-1.jpg" alt="Cover with the words: Would you live here?"
                    width="540" height="960" loading="lazy" decoding="async">
               <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-              <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              <span class="card__pill" aria-hidden="true">Play</span>
             </a>
           </li>
           <li class="card reveal">
@@ -248,7 +245,7 @@
               <img class="card__poster" src="assets/img/how/opening-2.jpg" alt="Cover with the words: Could you get used to this?"
                    width="540" height="960" loading="lazy" decoding="async">
               <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-              <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              <span class="card__pill" aria-hidden="true">Play</span>
             </a>
           </li>
           <li class="card reveal">
@@ -257,7 +254,7 @@
               <img class="card__poster" src="assets/img/how/opening-3.jpg" alt="Cover with the words: Dream home or too much?"
                    width="540" height="960" loading="lazy" decoding="async">
               <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-              <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+              <span class="card__pill" aria-hidden="true">Play</span>
             </a>
           </li>
         </ul>
@@ -285,26 +282,26 @@
       </div>
     </section>
 
-    <section class="section contact" id="contact">
+    <section class="contact" id="contact">
       <div class="container">
-        <h2 class="section__title contact__title reveal"><span class="contact__underline">Let's work together.</span></h2>
-        <p class="contact__line reveal"><a href="mailto:leufard3377@gmail.com">leufard3377@gmail.com</a></p>
+        <h2 class="section__title contact__title reveal">Let's work together.</h2>
+        <p class="contact__cta reveal"><a class="btn btn--primary" href="mailto:leufard3377@gmail.com">Email Me</a> <button class="btn btn--ghost contact__copy" type="button">Copy email</button></p>
+        <p class="contact__line reveal"><a class="contact__address" href="mailto:leufard3377@gmail.com">leufard3377@gmail.com</a></p>
         <p class="contact__line reveal"><a href="https://www.onlinejobs.ph/jobseekers/info/2432440" target="_blank" rel="noopener">OnlineJobs.ph profile<span class="sr-only"> (opens in a new tab)</span></a></p>
-        <p class="contact__cta reveal"><a class="btn btn--primary" href="mailto:leufard3377@gmail.com"><span class="btn__label">Email Me</span></a></p>
+        <span class="contact__status sr-only" role="status"></span>
       </div>
     </section>
   </main>
 
   <footer class="footer">
     <div class="container">
-      <p>© 2026 Leufard Vallega</p>
+      <p>© <span data-year>2026</span> Leufard Vallega</p>
     </div>
   </footer>
 
   <div class="lightbox" id="lightbox" hidden>
     <div class="lightbox__backdrop" data-close></div>
-    <div class="lightbox__dialog" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
-      <p class="sr-only" id="lightbox-title">Video</p>
+    <div class="lightbox__dialog" role="dialog" aria-modal="true" aria-label="Video">
       <button class="lightbox__close" type="button" aria-label="Close video">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>

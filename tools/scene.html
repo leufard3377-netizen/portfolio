@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The landscape alone, for its still pictures</title>
+  <!-- Rendered by tools/render_assets.py --scene: ?part=wide, tall, row, contact or stars, and the picture's width and height
+       in px. Edge changes its window's height before it takes the picture, so nothing here depends on the window. -->
+  <style>
+    html, body { margin: 0; overflow: hidden; }
+    .row { background: #05070B; }
+    #picture { position: absolute; left: 0; }
+    canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+    .row #picture, .contact #picture { background: radial-gradient(70% 46% at 50% 66%, #1D315F 0, #101C38 34%, #080D18 64%, #05070B 100%); }
+    /* Painted fades, so that the page needs no mask. */
+    .row #picture { mask-image: linear-gradient(transparent 10%, #000 46%, #000 78%, transparent 99%); }
+    .contact .stars { height: 60%; }
+  </style>
+</head>
+<body>
+  <div id="picture"></div>
+  <script type="module">
+    import { createScene, FEET } from '../js/scene.js';
+    const query = new URLSearchParams(location.search), part = query.get('part'), picture = document.getElementById('picture');
+    document.documentElement.className = part;
+    // The upper tenth of the row's 16:9 picture is only sky: it stands above the window.
+    const width = Number(query.get('width')), height = Number(query.get('height')), whole = part === 'row' ? height / 0.9 : height;
+    picture.style.cssText = `width:${width}px;height:${whole}px;top:${height - whole}px`;
+
+    if (part === 'stars' || part === 'contact') {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'stars';
+      picture.append(canvas);
+      canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
+      const x = canvas.getContext('2d');
+      let seed = 11;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 190; i++) {
+        const y = random() * canvas.height, light = 0.12 + random() * random() * 0.75;
+        x.fillStyle = `rgba(205,220,255,${light})`;
+        const size = random() < 0.08 ? 1.6 : 1;
+        x.fillRect(random() * canvas.width, y, size, size);
+      }
+    }
+    if (part !== 'stars') {
+      const canvas = document.createElement('canvas');
+      picture.append(canvas);
+      const scene = createScene(canvas, []);
+      scene.resize(Infinity);
+      // At 0 s the bright spot stands on the line as when the 3D scene begins; behind the rows and Contact it has passed.
+      const t = part === 'wide' || part === 'tall' ? 0 : 1.5;
+      scene.frame({ t, dt: 9, progress: 0, mouse: [0, 0], front: 2, hover: -1, feet: part === 'tall' ? FEET.tall : FEET.wide, room: 0.4 });
+    }
+  </script>
+</body>
+</html>

@@ -19,31 +19,27 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Leufard Vallega, AI video editor">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#05070B">
   <script>
-    (function (w, d) {
-      var r = d.documentElement, q = w.location.search;
-      var reduce = /[?&]motion=off(&|$)/.test(q) ||
-        (!/[?&]motion=on(&|$)/.test(q) && !!w.matchMedia && w.matchMedia('(prefers-reduced-motion: reduce)').matches);
-      r.classList.add('js');
-      if (!reduce) r.classList.add('anim');
-      w.setTimeout(function () {
-        if (!w.__lv) { r.classList.remove('js'); r.classList.remove('anim'); }
-      }, 3000);
-    })(window, document);
+    (function (d) {
+      var q = /[?&]motion=(on|off)\b/.exec(location.search), s = null;
+      try { s = localStorage.getItem('lv-effects'); } catch (e) {}
+      var on = q ? q[1] === 'on' : s === 'on' || s === 'off' ? s === 'on' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      d.classList.add('js');
+      if (on) d.classList.add('anim');
+      setTimeout(function () { if (!window.__lv) d.classList.remove('js', 'anim'); }, 3000);
+    })(document.documentElement);
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
-  <link rel="stylesheet" href="css/style.css">
-  <script src="js/main.js" defer></script>
+  <link rel="preload" href="assets/font/tiktok-sans.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="css/style.css?v=2">
+  <script src="js/main.js?v=2" defer></script>
 </head>
 <body>
   <div class="progress" aria-hidden="true"><div class="progress__bar"></div></div>
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="nav">
-    <div class="nav__inner container">
+    <div class="nav__inner">
       <a class="nav__brand" href="#home">Leufard Vallega</a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Menu">
         <span class="nav__toggle-bar"></span>
@@ -51,271 +47,419 @@
       </button>
       <nav class="nav__menu" id="nav-menu" aria-label="Main">
         <ul class="nav__links">
-          <li><a class="nav__link" href="#home">Home</a></li>
-          <li><a class="nav__link" href="#about">About</a></li>
           <li><a class="nav__link" href="#work">Work</a></li>
+          <li><a class="nav__link" href="#about">About</a></li>
           <li><a class="nav__link" href="how-i-work.html">How I Work</a></li>
           <li><a class="nav__link" href="#contact">Contact</a></li>
         </ul>
         <span class="nav__indicator" aria-hidden="true"></span>
+        <button class="switch" type="button" role="switch" aria-checked="false">Effects<span class="switch__track" aria-hidden="true"></span></button>
       </nav>
     </div>
   </header>
 
   <main id="main">
     <section class="hero" id="home">
-      <div class="hero__inner container">
+      <div class="hero__view">
+        <h1 class="hero__name"><span>Leufard</span> <span>Vallega</span></h1>
+        <picture>
+          <source media="(max-aspect-ratio: 5/4)" srcset="assets/img/scene/tall.webp">
+          <img class="hero__land" src="assets/img/scene/wide.webp" alt="" width="2160" height="900" fetchpriority="high">
+        </picture>
         <div class="hero__text">
-          <h1 class="hero__name"><span class="hero__word"><span class="hero__word-inner">Leufard</span></span> <span class="hero__word"><span class="hero__word-inner">Vallega</span></span></h1>
-          <p class="label hero__label">AI Video Editor</p>
-          <p class="hero__tagline">
-            <span class="sr-only">Short-form videos that stop the scroll.</span>
-            <span class="hero__line" aria-hidden="true">Short-form videos that <span class="rotator"><span class="rotator__item is-active"><span class="accent">stop the scroll</span>.</span><span class="rotator__item"><span class="accent">tell a story</span>.</span><span class="rotator__item"><span class="accent">sell</span>.</span><span class="rotator__item"><span class="accent">connect</span>.</span></span></span>
+          <p class="hero__role">AI Video Editor</p>
+          <p class="hero__tag">Short-form videos that stop the scroll.</p>
+        </div>
+        <div class="hero__stage">
+          <ul class="hero__screens">
+            <li>
+              <a class="card__media" href="assets/video/bathroom-1.mp4" data-title="Bathroom Renovation"
+                 data-videos="assets/video/bathroom-1.mp4 assets/video/bathroom-2.mp4 assets/video/bathroom-3.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Bathroom Renovation" draggable="false">
+                <img class="card__poster" src="assets/img/thumbs/bathroom-480.webp" alt="Cover of the Bathroom Renovation video"
+                     width="480" height="853">
+                <video class="card__video" src="assets/video/loops/bathroom-1.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+              </a>
+            </li>
+            <li>
+              <a class="card__media" href="assets/video/real-estate-1.mp4" data-title="Real Estate Reel"
+                 data-videos="assets/video/real-estate-1.mp4 assets/video/real-estate-2.mp4 assets/video/real-estate-3.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Real Estate Reel" draggable="false">
+                <img class="card__poster" src="assets/img/thumbs/real-estate-480.webp" alt="Cover of the Real Estate Reel video"
+                     width="480" height="853">
+                <video class="card__video" src="assets/video/loops/real-estate-1.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+              </a>
+            </li>
+            <li>
+              <a class="card__media" href="assets/video/showreel.mp4" data-title="Showreel"
+                 data-videos="assets/video/showreel.mp4"
+                 data-w="1920" data-h="1080" aria-label="Play Showreel" draggable="false">
+                <img class="card__poster" src="assets/img/thumbs/showreel-960.webp" alt="Cover of the Showreel video"
+                     width="960" height="540">
+                <video class="card__video" src="assets/video/loops/showreel.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+              </a>
+            </li>
+            <li>
+              <a class="card__media" href="assets/video/washweb.mp4" data-title="WashWeb"
+                 data-videos="assets/video/washweb.mp4"
+                 data-w="608" data-h="1080" aria-label="Play WashWeb" draggable="false">
+                <img class="card__poster" src="assets/img/thumbs/washweb-480.webp" alt="Cover of the WashWeb video"
+                     width="480" height="853">
+                <video class="card__video" src="assets/video/loops/washweb.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+              </a>
+            </li>
+            <li>
+              <a class="card__media" href="assets/video/zunari.mp4" data-title="Zunari"
+                 data-videos="assets/video/zunari.mp4"
+                 data-w="720" data-h="912" aria-label="Play Zunari" draggable="false">
+                <img class="card__poster" src="assets/img/thumbs/zunari-480.webp" alt="Cover of the Zunari video"
+                     width="480" height="853">
+                <video class="card__video" src="assets/video/loops/zunari.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+              </a>
+            </li>
+            <li>
+              <a class="card__media" href="assets/video/motivational-reel.mp4" data-title="Motivational Reel"
+                 data-videos="assets/video/motivational-reel.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Motivational Reel" draggable="false">
+                <img class="card__poster" src="assets/img/thumbs/motivational-reel-480.webp" alt="Cover of the Motivational Reel video"
+                     width="480" height="853">
+                <video class="card__video" src="assets/video/loops/motivational-reel.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+              </a>
+            </li>
+          </ul>
+          <button class="hero__play" type="button">Play Showreel</button>
+        </div>
+        <div class="hero__foot">
+          <p class="hero__cta">
+            <a class="btn btn--primary" href="#work">View work</a>
+            <a class="btn btn--ghost" href="#contact">Contact</a>
           </p>
-          <div class="hero__actions">
-            <a class="btn btn--primary btn--arrow" href="#work"><span class="btn__label">View Work</span><span class="btn__arrow" aria-hidden="true">→</span></a>
-            <a class="btn btn--outline" href="#contact"><span class="btn__fill" aria-hidden="true"></span><span class="btn__label">Contact</span><span class="btn__label btn__label--invert" aria-hidden="true">Contact</span></a>
-          </div>
-        </div>
-        <div class="hero__media card card--wide">
-          <a class="card__media" href="assets/video/showreel.mp4" data-title="Showreel" data-videos="assets/video/showreel.mp4"
-             data-w="1920" data-h="1080" aria-label="Play Showreel video">
-            <img class="card__poster" src="assets/img/posters/showreel.jpg" alt="Still from the Showreel video"
-                 width="1920" height="1080" fetchpriority="high">
-            <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-            <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play showreel</span>
-          </a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section about" id="about">
-      <div class="about__inner container">
-        <div class="about__text">
-          <h2 class="section__title reveal">Your Vision, Creatively Brought to Life</h2>
-          <p class="about__body reveal">I'm Ford, an AI video editor. I turn ideas into short-form videos — UGC ads, reels and VSLs — built to grab attention and keep it.</p>
-          <p class="about__more reveal"><a href="how-i-work.html">See how I work: what one reel cost, what failed and how it was fixed.</a></p>
-          <h3 class="label reveal">Services</h3>
-          <ul class="services">
-            <li class="services__item">AI UGC Ads</li>
-            <li class="services__item">Social Reels</li>
-            <li class="services__item">Captioned Shorts</li>
-            <li class="services__item">3D Animation VSLs</li>
+          <ul class="hero__facts">
+            <li>Full time, 40 hours a week</li>
+            <li>Open to US hours</li>
+            <li>First cut within 24 hours</li>
           </ul>
         </div>
-        <img class="about__photo reveal" src="assets/img/photo.jpg" alt="Portrait of Leufard Vallega" width="448" height="575" loading="lazy" decoding="async">
       </div>
     </section>
 
     <section class="section work" id="work">
-      <div class="container">
-        <h2 class="section__title reveal">Selected Work</h2>
-        <p class="section__subtitle reveal">A few recent projects.</p>
-
-        <div class="work__group">
-          <h3 class="label reveal">UGC Ads</h3>
-          <ul class="grid">
+      <h2 class="section__title wrap reveal">Selected Work</h2>
+      <div class="row" style="--n: 6">
+        <div class="row__group">
+          <div class="row__back" aria-hidden="true">
+            <img class="row__land" src="assets/img/scene/row.webp" alt="" width="1920" height="972" loading="lazy" decoding="async">
+            <i class="row__line"></i>
+          </div>
+          <div class="row__head">
+            <h3 class="row__title reveal">UGC Ads</h3>
+            <p class="row__arrows">
+              <button type="button" aria-label="Previous video"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg></button>
+              <button type="button" aria-label="Next video"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4 6 6-6 6"/></svg></button>
+            </p>
+          </div>
+          <ul class="row__wall">
             <li class="card reveal">
-              <a class="card__media" href="assets/video/luneva.mp4" data-title="Luneva" data-videos="assets/video/luneva.mp4"
-                 data-w="608" data-h="1080" aria-label="Play Luneva video">
-                <img class="card__poster" src="assets/img/posters/luneva.jpg" alt="Still from the Luneva video"
-                     width="608" height="1080" loading="lazy" decoding="async">
-                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
-              </a>
-              <h4 class="card__title">Luneva</h4>
-              <p class="card__desc">AI-generated UGC ad in Polish for a foundation stick.</p>
-            </li>
-            <li class="card reveal">
-              <a class="card__media" href="assets/video/steam-brush.mp4" data-title="Steam Grooming Brush" data-videos="assets/video/steam-brush.mp4"
+              <a class="card__media" href="assets/video/steam-brush.mp4" data-title="Steam Grooming Brush"
+                 data-videos="assets/video/steam-brush.mp4"
                  data-w="608" data-h="1080" aria-label="Play Steam Grooming Brush video">
-                <img class="card__poster" src="assets/img/posters/steam-brush.jpg" alt="Still from the Steam Grooming Brush video"
-                     width="608" height="1080" loading="lazy" decoding="async">
+                <img class="card__poster" src="assets/img/thumbs/steam-brush-480.webp" srcset="assets/img/thumbs/steam-brush-480.webp 480w, assets/img/thumbs/steam-brush-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 100px) / 6, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Steam Grooming Brush video" width="720" height="1280" loading="lazy" decoding="async">
                 <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                <span class="card__pill" aria-hidden="true">Play</span>
               </a>
-              <h4 class="card__title">Steam Grooming Brush</h4>
-              <p class="card__desc">AI-generated ad for a horse grooming brush.</p>
+              <div class="card__text">
+                <h4 class="card__title">Steam Grooming Brush</h4>
+                <p class="card__desc">AI-generated ad for a horse grooming brush.</p>
+              </div>
             </li>
             <li class="card reveal">
-              <a class="card__media" href="assets/video/zunari.mp4" data-title="Zunari" data-videos="assets/video/zunari.mp4"
-                 data-w="720" data-h="912" aria-label="Play Zunari video">
-                <img class="card__poster" src="assets/img/posters/zunari.jpg" alt="Still from the Zunari video"
-                     width="720" height="912" loading="lazy" decoding="async">
-                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
-              </a>
-              <h4 class="card__title">Zunari</h4>
-              <p class="card__desc">AI-generated UGC ad for a fresh orange juice brand.</p>
-            </li>
-            <li class="card reveal">
-              <a class="card__media" href="assets/video/brightday.mp4" data-title="Brightday" data-videos="assets/video/brightday.mp4"
-                 data-w="480" data-h="854" aria-label="Play Brightday video">
-                <img class="card__poster" src="assets/img/posters/brightday.jpg" alt="Still from the Brightday video"
-                     width="480" height="854" loading="lazy" decoding="async">
-                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
-              </a>
-              <h4 class="card__title">Brightday</h4>
-              <p class="card__desc">AI-generated UGC ad about a morning routine.</p>
-            </li>
-            <li class="card reveal">
-              <a class="card__media" href="assets/video/hair-peps.mp4" data-title="Hair Peps" data-videos="assets/video/hair-peps.mp4"
+              <a class="card__media" href="assets/video/hair-peps.mp4" data-title="Hair Peps"
+                 data-videos="assets/video/hair-peps.mp4"
                  data-w="608" data-h="1080" aria-label="Play Hair Peps video">
-                <img class="card__poster" src="assets/img/posters/hair-peps.jpg" alt="Still from the Hair Peps video"
-                     width="608" height="1080" loading="lazy" decoding="async">
+                <img class="card__poster" src="assets/img/thumbs/hair-peps-480.webp" srcset="assets/img/thumbs/hair-peps-480.webp 480w, assets/img/thumbs/hair-peps-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 100px) / 6, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Hair Peps video" width="720" height="1280" loading="lazy" decoding="async">
                 <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                <span class="card__pill" aria-hidden="true">Play</span>
               </a>
-              <h4 class="card__title">Hair Peps</h4>
-              <p class="card__desc">Hair care UGC ad with an AI-made presenter.</p>
+              <div class="card__text">
+                <h4 class="card__title">Hair Peps</h4>
+                <p class="card__desc">Hair care UGC ad with an AI-made presenter.</p>
+              </div>
             </li>
             <li class="card reveal">
-              <a class="card__media" href="assets/video/aurelle.mp4" data-title="Aurelle" data-videos="assets/video/aurelle.mp4"
-                 data-w="608" data-h="1080" aria-label="Play Aurelle video">
-                <img class="card__poster" src="assets/img/posters/aurelle.jpg" alt="Still from the Aurelle video"
-                     width="608" height="1080" loading="lazy" decoding="async">
+              <a class="card__media" href="assets/video/zunari.mp4" data-title="Zunari"
+                 data-videos="assets/video/zunari.mp4"
+                 data-w="720" data-h="912" aria-label="Play Zunari video">
+                <img class="card__poster" src="assets/img/thumbs/zunari-480.webp" srcset="assets/img/thumbs/zunari-480.webp 480w, assets/img/thumbs/zunari-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 100px) / 6, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Zunari video" width="720" height="1280" loading="lazy" decoding="async">
                 <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                <span class="card__pill" aria-hidden="true">Play</span>
               </a>
-              <h4 class="card__title">Aurelle</h4>
-              <p class="card__desc">AI-generated UGC ad for the Aurelle diffuser.</p>
+              <div class="card__text">
+                <h4 class="card__title">Zunari</h4>
+                <p class="card__desc">AI-generated UGC ad for a fresh orange juice brand.</p>
+              </div>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/luneva.mp4" data-title="Luneva"
+                 data-videos="assets/video/luneva.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Luneva video">
+                <img class="card__poster" src="assets/img/thumbs/luneva-480.webp" srcset="assets/img/thumbs/luneva-480.webp 480w, assets/img/thumbs/luneva-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 100px) / 6, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Luneva video" width="720" height="1280" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">Play</span>
+              </a>
+              <div class="card__text">
+                <h4 class="card__title">Luneva</h4>
+                <p class="card__desc">AI-generated UGC ad in Polish for a foundation stick.</p>
+              </div>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/brightday.mp4" data-title="Brightday"
+                 data-videos="assets/video/brightday.mp4"
+                 data-w="480" data-h="854" aria-label="Play Brightday video">
+                <img class="card__poster" src="assets/img/thumbs/brightday-480.webp" srcset="assets/img/thumbs/brightday-480.webp 480w, assets/img/thumbs/brightday-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 100px) / 6, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Brightday video" width="720" height="1280" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">Play</span>
+              </a>
+              <div class="card__text">
+                <h4 class="card__title">Brightday</h4>
+                <p class="card__desc">AI-generated UGC ad about a morning routine.</p>
+              </div>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/aurelle.mp4" data-title="Aurelle"
+                 data-videos="assets/video/aurelle.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Aurelle video">
+                <img class="card__poster" src="assets/img/thumbs/aurelle-480.webp" srcset="assets/img/thumbs/aurelle-480.webp 480w, assets/img/thumbs/aurelle-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 100px) / 6, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Aurelle video" width="720" height="1280" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">Play</span>
+              </a>
+              <div class="card__text">
+                <h4 class="card__title">Aurelle</h4>
+                <p class="card__desc">AI-generated UGC ad for the Aurelle diffuser.</p>
+              </div>
             </li>
           </ul>
         </div>
-
-        <div class="work__group">
-          <h3 class="label reveal">Social Reels</h3>
-          <ul class="grid">
+      </div>
+      <div class="row" style="--n: 4">
+        <div class="row__group">
+          <div class="row__back" aria-hidden="true">
+            <img class="row__land" src="assets/img/scene/row.webp" alt="" width="1920" height="972" loading="lazy" decoding="async">
+            <i class="row__line"></i>
+          </div>
+          <div class="row__head">
+            <h3 class="row__title reveal">Social Reels</h3>
+            <p class="row__arrows">
+              <button type="button" aria-label="Previous video"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg></button>
+              <button type="button" aria-label="Next video"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4 6 6-6 6"/></svg></button>
+            </p>
+          </div>
+          <ul class="row__wall">
             <li class="card reveal">
               <a class="card__media" href="assets/video/bathroom-1.mp4" data-title="Bathroom Renovation"
                  data-videos="assets/video/bathroom-1.mp4 assets/video/bathroom-2.mp4 assets/video/bathroom-3.mp4"
                  data-w="608" data-h="1080" aria-label="Play Bathroom Renovation videos (3)">
-                <img class="card__poster" src="assets/img/posters/bathroom-1.jpg" alt="Still from the Bathroom Renovation video"
-                     width="608" height="1080" loading="lazy" decoding="async">
+                <img class="card__poster" src="assets/img/thumbs/bathroom-480.webp" srcset="assets/img/thumbs/bathroom-480.webp 480w, assets/img/thumbs/bathroom-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 60px) / 4, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Bathroom Renovation video" width="720" height="1280" loading="lazy" decoding="async">
                 <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                <span class="card__pill" aria-hidden="true">Play</span>
                 <span class="card__tag" aria-hidden="true">3 videos</span>
               </a>
-              <h4 class="card__title">Bathroom Renovation</h4>
-              <p class="card__desc">Three reels of an AI-made bathroom: before and after, plus tips.</p>
+              <div class="card__text">
+                <h4 class="card__title">Bathroom Renovation</h4>
+                <p class="card__desc">Three reels of an AI-made bathroom: before and after, plus tips.</p>
+              </div>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/washweb.mp4" data-title="WashWeb"
+                 data-videos="assets/video/washweb.mp4"
+                 data-w="608" data-h="1080" aria-label="Play WashWeb video">
+                <img class="card__poster" src="assets/img/thumbs/washweb-480.webp" srcset="assets/img/thumbs/washweb-480.webp 480w, assets/img/thumbs/washweb-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 60px) / 4, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the WashWeb video" width="720" height="1280" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">Play</span>
+              </a>
+              <div class="card__text">
+                <h4 class="card__title">WashWeb</h4>
+                <p class="card__desc">Car detailing reel: real footage mixed with AI shots.</p>
+              </div>
             </li>
             <li class="card reveal">
               <a class="card__media" href="assets/video/real-estate-1.mp4" data-title="Real Estate Reel"
                  data-videos="assets/video/real-estate-1.mp4 assets/video/real-estate-2.mp4 assets/video/real-estate-3.mp4"
                  data-w="608" data-h="1080" aria-label="Play Real Estate Reel videos (3)">
-                <img class="card__poster" src="assets/img/posters/real-estate-1.jpg" alt="Still from the Real Estate Reel video"
-                     width="608" height="1080" loading="lazy" decoding="async">
+                <img class="card__poster" src="assets/img/thumbs/real-estate-480.webp" srcset="assets/img/thumbs/real-estate-480.webp 480w, assets/img/thumbs/real-estate-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 60px) / 4, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Real Estate Reel video" width="720" height="1280" loading="lazy" decoding="async">
                 <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                <span class="card__pill" aria-hidden="true">Play</span>
                 <span class="card__tag" aria-hidden="true">3 videos</span>
               </a>
-              <h4 class="card__title">Real Estate Reel</h4>
-              <p class="card__desc">Property showcase reels of an AI-made house.</p>
+              <div class="card__text">
+                <h4 class="card__title">Real Estate Reel</h4>
+                <p class="card__desc">Property showcase reels of an AI-made house.</p>
+              </div>
             </li>
             <li class="card reveal">
-              <a class="card__media" href="assets/video/salmon-recipe.mp4" data-title="Salmon Recipe" data-videos="assets/video/salmon-recipe.mp4"
+              <a class="card__media" href="assets/video/salmon-recipe.mp4" data-title="Salmon Recipe"
+                 data-videos="assets/video/salmon-recipe.mp4"
                  data-w="608" data-h="1080" aria-label="Play Salmon Recipe video">
-                <img class="card__poster" src="assets/img/posters/salmon-recipe.jpg" alt="Still from the Salmon Recipe video"
-                     width="608" height="1080" loading="lazy" decoding="async">
+                <img class="card__poster" src="assets/img/thumbs/salmon-recipe-480.webp" srcset="assets/img/thumbs/salmon-recipe-480.webp 480w, assets/img/thumbs/salmon-recipe-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 60px) / 4, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Salmon Recipe video" width="720" height="1280" loading="lazy" decoding="async">
                 <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                <span class="card__pill" aria-hidden="true">Play</span>
               </a>
-              <h4 class="card__title">Salmon Recipe</h4>
-              <p class="card__desc">One-pan, 35-minute cooking reel with AI-made footage.</p>
-            </li>
-            <li class="card reveal">
-              <a class="card__media" href="assets/video/washweb.mp4" data-title="WashWeb" data-videos="assets/video/washweb.mp4"
-                 data-w="608" data-h="1080" aria-label="Play WashWeb video">
-                <img class="card__poster" src="assets/img/posters/washweb.jpg" alt="Still from the WashWeb video"
-                     width="608" height="1080" loading="lazy" decoding="async">
-                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
-              </a>
-              <h4 class="card__title">WashWeb</h4>
-              <p class="card__desc">Car detailing reel: real footage mixed with AI shots.</p>
+              <div class="card__text">
+                <h4 class="card__title">Salmon Recipe</h4>
+                <p class="card__desc">One-pan, 35-minute cooking reel with AI-made footage.</p>
+              </div>
             </li>
           </ul>
         </div>
-
-        <div class="work__group">
-          <h3 class="label reveal">Captioned Shorts</h3>
-          <ul class="grid">
+      </div>
+      <div class="row" style="--n: 4">
+        <div class="row__group">
+          <div class="row__back" aria-hidden="true">
+            <img class="row__land" src="assets/img/scene/row.webp" alt="" width="1920" height="972" loading="lazy" decoding="async">
+            <i class="row__line"></i>
+          </div>
+          <div class="row__head">
+            <h3 class="row__title reveal">3D Animation VSLs</h3>
+            <p class="row__arrows">
+              <button type="button" aria-label="Previous video"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg></button>
+              <button type="button" aria-label="Next video"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4 6 6-6 6"/></svg></button>
+            </p>
+          </div>
+          <ul class="row__wall">
             <li class="card reveal">
-              <a class="card__media" href="assets/video/motivational-reel.mp4" data-title="Motivational Reel" data-videos="assets/video/motivational-reel.mp4"
-                 data-w="608" data-h="1080" aria-label="Play Motivational Reel video">
-                <img class="card__poster" src="assets/img/posters/motivational-reel.jpg" alt="Still from the Motivational Reel video"
-                     width="608" height="1080" loading="lazy" decoding="async">
-                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
-              </a>
-              <h4 class="card__title">Motivational Reel</h4>
-              <p class="card__desc">Psychology-driven edit of AI-made clips with dynamic captions.</p>
-            </li>
-            <li class="card reveal">
-              <a class="card__media" href="assets/video/podcast-clips.mp4" data-title="Podcast Clips" data-videos="assets/video/podcast-clips.mp4"
-                 data-w="720" data-h="912" aria-label="Play Podcast Clips video">
-                <img class="card__poster" src="assets/img/posters/podcast-clips.jpg" alt="Still from the Podcast Clips video"
-                     width="720" height="912" loading="lazy" decoding="async">
-                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
-              </a>
-              <h4 class="card__title">Podcast Clips</h4>
-              <p class="card__desc">Podcast-style clip with an AI-made host and b-roll.</p>
-            </li>
-          </ul>
-        </div>
-
-        <div class="work__group">
-          <h3 class="label reveal">3D Animation VSLs</h3>
-          <ul class="grid">
-            <li class="card reveal">
-              <a class="card__media" href="assets/video/eureka-app.mp4" data-title="Eureka App" data-videos="assets/video/eureka-app.mp4"
+              <a class="card__media" href="assets/video/eureka-app.mp4" data-title="Eureka App"
+                 data-videos="assets/video/eureka-app.mp4"
                  data-w="608" data-h="1080" aria-label="Play Eureka App video">
-                <img class="card__poster" src="assets/img/posters/eureka-app.jpg" alt="Still from the Eureka App video"
-                     width="608" height="1080" loading="lazy" decoding="async">
+                <img class="card__poster" src="assets/img/thumbs/eureka-app-480.webp" srcset="assets/img/thumbs/eureka-app-480.webp 480w, assets/img/thumbs/eureka-app-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 60px) / 4, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Eureka App video" width="720" height="1280" loading="lazy" decoding="async">
                 <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                <span class="card__pill" aria-hidden="true">Play</span>
               </a>
-              <h4 class="card__title">Eureka App</h4>
-              <p class="card__desc">3D animated video sales letter for a rewards app.</p>
+              <div class="card__text">
+                <h4 class="card__title">Eureka App</h4>
+                <p class="card__desc">3D animated video sales letter for a rewards app.</p>
+              </div>
             </li>
             <li class="card reveal">
-              <a class="card__media" href="assets/video/betterblend.mp4" data-title="BetterBlend" data-videos="assets/video/betterblend.mp4"
+              <a class="card__media" href="assets/video/betterblend.mp4" data-title="BetterBlend"
+                 data-videos="assets/video/betterblend.mp4"
                  data-w="608" data-h="1080" aria-label="Play BetterBlend video">
-                <img class="card__poster" src="assets/img/posters/betterblend.jpg" alt="Still from the BetterBlend video"
-                     width="608" height="1080" loading="lazy" decoding="async">
+                <img class="card__poster" src="assets/img/thumbs/betterblend-480.webp" srcset="assets/img/thumbs/betterblend-480.webp 480w, assets/img/thumbs/betterblend-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 60px) / 4, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the BetterBlend video" width="720" height="1280" loading="lazy" decoding="async">
                 <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-                <span class="card__pill" aria-hidden="true">&#9654;&#xFE0E; Play</span>
+                <span class="card__pill" aria-hidden="true">Play</span>
               </a>
-              <h4 class="card__title">BetterBlend</h4>
-              <p class="card__desc">AI-generated VSL for a dog supplement, with 3D gut animation.</p>
+              <div class="card__text">
+                <h4 class="card__title">BetterBlend</h4>
+                <p class="card__desc">AI-generated VSL for a dog supplement, with 3D gut animation.</p>
+              </div>
+            </li>
+          </ul>
+        </div>
+        <div class="row__group">
+          <div class="row__back" aria-hidden="true">
+            <img class="row__land" src="assets/img/scene/row.webp" alt="" width="1920" height="972" loading="lazy" decoding="async">
+            <i class="row__line"></i>
+          </div>
+          <div class="row__head">
+            <h3 class="row__title reveal">Captioned Shorts</h3>
+            <p class="row__arrows">
+              <button type="button" aria-label="Previous video"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg></button>
+              <button type="button" aria-label="Next video"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4 6 6-6 6"/></svg></button>
+            </p>
+          </div>
+          <ul class="row__wall">
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/motivational-reel.mp4" data-title="Motivational Reel"
+                 data-videos="assets/video/motivational-reel.mp4"
+                 data-w="608" data-h="1080" aria-label="Play Motivational Reel video">
+                <img class="card__poster" src="assets/img/thumbs/motivational-reel-480.webp" srcset="assets/img/thumbs/motivational-reel-480.webp 480w, assets/img/thumbs/motivational-reel-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 60px) / 4, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Motivational Reel video" width="720" height="1280" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">Play</span>
+              </a>
+              <div class="card__text">
+                <h4 class="card__title">Motivational Reel</h4>
+                <p class="card__desc">Psychology-driven edit of AI-made clips with dynamic captions.</p>
+              </div>
+            </li>
+            <li class="card reveal">
+              <a class="card__media" href="assets/video/podcast-clips.mp4" data-title="Podcast Clips"
+                 data-videos="assets/video/podcast-clips.mp4"
+                 data-w="720" data-h="912" aria-label="Play Podcast Clips video">
+                <img class="card__poster" src="assets/img/thumbs/podcast-clips-480.webp" srcset="assets/img/thumbs/podcast-clips-480.webp 480w, assets/img/thumbs/podcast-clips-720.webp 720w"
+                     sizes="(min-width: 1200px) min((min(1480px, 92vw) - 60px) / 4, 35vh), clamp(210px, 60vw, 280px)"
+                     alt="Cover of the Podcast Clips video" width="720" height="1280" loading="lazy" decoding="async">
+                <video class="card__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+                <span class="card__pill" aria-hidden="true">Play</span>
+              </a>
+              <div class="card__text">
+                <h4 class="card__title">Podcast Clips</h4>
+                <p class="card__desc">Podcast-style clip with an AI-made host and b-roll.</p>
+              </div>
             </li>
           </ul>
         </div>
       </div>
     </section>
 
-    <section class="section contact" id="contact">
+    <section class="section about" id="about">
+      <div class="about__inner wrap">
+        <div class="about__portrait reveal">
+          <i class="about__line" aria-hidden="true"></i>
+          <img src="assets/img/portrait.webp" alt="Portrait of Leufard Vallega" width="448" height="575" loading="lazy" decoding="async">
+        </div>
+        <div class="about__text">
+          <h2 class="section__title reveal">I make the whole video, from hook to final cut.</h2>
+          <p class="about__body reveal">I'm Ford, an AI video editor. I write the hook, make the AI clips, voice and music, and edit them into one short video. I also cut footage you already have. For a video of 30 to 90 seconds, the first cut is ready within 24 hours after your footage and music arrive.</p>
+          <p class="about__tools reveal"><span>Tools</span> Claude Code, Remotion, FFmpeg, MachGen, Wan, MiniMax, Seedance, ElevenLabs, Suno</p>
+          <p class="about__more reveal"><a href="how-i-work.html">See how I work: what one reel cost, what failed and how it was fixed.</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="contact" id="contact">
       <div class="container">
-        <h2 class="section__title contact__title reveal"><span class="contact__underline">Let's work together.</span></h2>
-        <p class="contact__line reveal"><a href="mailto:leufard3377@gmail.com">leufard3377@gmail.com</a></p>
+        <h2 class="section__title contact__title reveal">Let's work together.</h2>
+        <p class="contact__cta reveal"><a class="btn btn--primary" href="mailto:leufard3377@gmail.com">Email Me</a> <button class="btn btn--ghost contact__copy" type="button">Copy email</button></p>
+        <p class="contact__line reveal"><a class="contact__address" href="mailto:leufard3377@gmail.com">leufard3377@gmail.com</a></p>
         <p class="contact__line reveal"><a href="https://www.onlinejobs.ph/jobseekers/info/2432440" target="_blank" rel="noopener">OnlineJobs.ph profile<span class="sr-only"> (opens in a new tab)</span></a></p>
-        <p class="contact__cta reveal"><a class="btn btn--primary" href="mailto:leufard3377@gmail.com"><span class="btn__label">Email Me</span></a></p>
+        <span class="contact__status sr-only" role="status"></span>
       </div>
     </section>
   </main>
 
   <footer class="footer">
     <div class="container">
-      <p>© 2026 Leufard Vallega</p>
+      <p>© <span data-year>2026</span> Leufard Vallega</p>
     </div>
   </footer>
 
   <div class="lightbox" id="lightbox" hidden>
     <div class="lightbox__backdrop" data-close></div>
-    <div class="lightbox__dialog" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
-      <p class="sr-only" id="lightbox-title">Video</p>
+    <div class="lightbox__dialog" role="dialog" aria-modal="true" aria-label="Video">
       <button class="lightbox__close" type="button" aria-label="Close video">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>

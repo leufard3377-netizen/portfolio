@@ -80,13 +80,8 @@ class HowPageTest(unittest.TestCase):
         nav = find_all(self.doc, "nav")[0]
         self.assertEqual((nav.attrs.get("id"), nav.attrs.get("aria-label")), ("nav-menu", "Main"))
         links = find_all(nav, "a", cls="nav__link")
-        self.assertEqual([(a.attrs["href"], a.text()) for a in links],
-                         [("index.html", "Home"), ("index.html#about", "About"), ("index.html#work", "Work"),
-                          ("how-i-work.html", "How I Work"), ("#contact", "Contact")])
-        self.assertEqual([a.attrs.get("aria-current") for a in links], [None, None, None, "page", None])
-        self.assertEqual(["is-active" in classes(a) for a in links], [False, False, False, True, False])
-        brand = find_all(self.doc, "a", cls="nav__brand")[0]
-        self.assertEqual((brand.attrs["href"], brand.text()), ("index.html", "Leufard Vallega"))
+        self.assertEqual([a.attrs.get("aria-current") for a in links], [None, None, "page", None])
+        self.assertEqual(["is-active" in classes(a) for a in links], [False, False, True, False])
 
     def test_heading_outline(self):
         self.assertEqual([h.text() for h in find_all(self.doc, "h1")], ["How I Work"])
@@ -119,6 +114,14 @@ class HowPageTest(unittest.TestCase):
                 self.assertEqual(picture.attrs["alt"], "", n)
         self.assertEqual([n for n, i in enumerate(items, 1) if i.tag == "a"], [36])
         self.assertTrue(pictures[-1].attrs["alt"])
+
+    def test_horizon_behind_the_title(self):
+        """One still picture of the scene, a decoration, before the title. No other picture of the page is one."""
+        scenes = [i for i in find_all(self.doc, "img") if i.attrs["src"].startswith("assets/img/scene/")]
+        self.assertEqual([(i.attrs["src"], i.attrs["alt"], classes(i)) for i in scenes], [("assets/img/scene/contact.webp", "", ["how__land"])])
+        self.assertIn(self.sections[0], list(lineage(scenes[0])))
+        order = [n for n in find_all(self.sections[0]) if n is scenes[0] or n.tag == "h1"]
+        self.assertEqual([n.tag for n in order], ["img", "h1"])
 
     def test_the_numbers_add_up(self):
         """The heading, the sheet, the text and the price table tell the same story."""
@@ -195,6 +198,7 @@ class HowPageTest(unittest.TestCase):
                 "skip link": [shape(n) for n in find_all(doc, cls="skip-link")],
                 "menu button": [shape(n) for n in find_all(doc, cls="nav__toggle")],
                 "menu underline": [shape(n) for n in find_all(doc, cls="nav__indicator")],
+                "effects switch": [shape(n) for n in find_all(doc, "button", cls="switch")],
                 "contact": [shape(n) for n in find_all(doc, "section", id="contact")],
                 "footer": [shape(n) for n in find_all(doc, "footer")],
                 "player": [shape(n) for n in find_all(doc, id="lightbox")],

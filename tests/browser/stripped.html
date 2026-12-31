@@ -17,7 +17,7 @@
       if (!/^[\w-]+\.html$/.test(page)) throw new Error('not a page of this site: ' + page);
       const html = await (await fetch('/' + page)).text();
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      const drop = { scripts: 'script', main: 'script[src="js/main.js"]' }[strip];
+      const drop = { scripts: 'script', main: 'script[src^="js/main.js"]' }[strip];
       if (drop) doc.querySelectorAll(drop).forEach(s => s.remove());
       if (strip === 'pictures') doc.querySelectorAll('img').forEach(i => { i.dataset.src = i.getAttribute('src'); i.removeAttribute('src'); });
       const base = doc.createElement('base');
