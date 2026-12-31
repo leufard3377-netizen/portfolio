@@ -5,7 +5,7 @@
 Writes assets/img/og.jpg (1200 x 630, from tools/og-card.html), assets/img/favicon-32.png and
 assets/img/apple-touch-icon.png (180 x 180, both from assets/img/favicon.svg). With --scene it writes
 only the pictures of the 3D landscape in assets/img/scene/ (from tools/scene.html, which draws them
-with js/scene.js). Needs Microsoft Edge, ffmpeg on PATH and a network connection for the Inter web font.
+with js/scene.js). Needs Microsoft Edge and ffmpeg on PATH.
 """
 import argparse
 import functools
@@ -83,11 +83,11 @@ def main(argv=None) -> int:
         # The temporary PNGs live in the system temp folder and are deleted with it.
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             card, mark, tile = Path(tmp, "og.png"), Path(tmp, "mark.png"), Path(tmp, "tile.png")
-            screenshot(f"{base}/tools/og-card.html", card, 1200, 630)
+            screenshot(f"{base}/tools/og-card.html", card, 1200, 630, chip=True)
             screenshot(f"{base}/assets/img/favicon.svg", mark, 512, 512, "00000000")
             # iOS paints transparent corners black, so the touch icon is a full square iOS rounds itself.
-            screenshot(f"{base}/assets/img/favicon.svg", tile, 512, 512, "111111ff")
-            for src, name, args in [(card, "og.jpg", ["-q:v", "2"]),
+            screenshot(f"{base}/assets/img/favicon.svg", tile, 512, 512, "05070bff")
+            for src, name, args in [(card, "og.jpg", ["-q:v", "3"]),
                                     (mark, "favicon-32.png", ["-vf", "scale=32:32:flags=lanczos"]),
                                     (tile, "apple-touch-icon.png", ["-vf", "scale=180:180:flags=lanczos"])]:
                 subprocess.run(FFMPEG + ["-i", str(src), *args, str(IMG / name)], check=True)

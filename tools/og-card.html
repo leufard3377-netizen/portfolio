@@ -3,37 +3,34 @@
 <head>
   <meta charset="utf-8">
   <title>Link preview card (1200 × 630), rendered by tools/render_assets.py</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+  <!-- The first screen of the page, drawn by the same js/scene.js, with fewer and larger words: a chat shows it 300px wide. -->
   <style>
-    html, body { margin: 0; }
-    body {
-      position: relative;
-      display: flex;
-      align-items: center; /* the text block is centred vertically */
-      width: 1200px;
-      height: 630px;
-      overflow: hidden;
-      background: #ffffff;
-      color: #111111;
-      font-family: Inter, "Segoe UI", Arial, sans-serif;
-    }
-    .text { margin-left: 96px; }
-    .name { margin: 0; font-size: 76px; font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; }
-    .label { margin: 16px 0 0; font-size: 18px; font-weight: 600; line-height: 1.2; letter-spacing: 0.15em; text-transform: uppercase; color: #6B6B6B; }
-    .tagline { margin: 24px 0 0; font-size: 30px; font-weight: 400; line-height: 1.3; white-space: nowrap; }
-    .accent { color: #2563EB; }
-    /* 366 × 470, right edge at x = 1104, vertically centred: (630 - 470) / 2 = 80 */
-    .photo { position: absolute; top: 80px; right: 96px; width: 366px; height: 470px; object-fit: cover; border-radius: 16px; }
+    @font-face { font-family: "TikTok Sans"; src: url("../assets/font/tiktok-sans.woff") format("woff"); font-weight: 400 700; font-stretch: 100% 150%; }
+    html, body { margin: 0; background: #05070B; }
+    body { position: relative; width: 1200px; height: 630px; overflow: hidden; text-align: center; font-family: "TikTok Sans", sans-serif; }
+    .sky { position: absolute; inset: 0; background: radial-gradient(70% 46% at 50% 66%, #1D315F 0, #101C38 34%, #080D18 64%, #05070B 100%); }
+    canvas { position: absolute; left: 0; top: 0; width: 1200px; height: 630px; }
+    .name { position: absolute; top: 50px; left: 0; right: 0; margin: 0; font-size: 92px; font-weight: 500; font-stretch: 150%; line-height: 1; text-transform: uppercase; white-space: nowrap; }
+    .name span { background: linear-gradient(#F4F7FC 18%, #D7DFEC 52%, #7F9BE0 92%); background-clip: text; color: transparent; }
+    .job { position: absolute; top: 160px; left: 0; right: 0; margin: 0; font-size: 42px; font-weight: 600; font-stretch: 135%; line-height: 1.1; color: #F4F7FC; }
   </style>
 </head>
 <body>
-  <div class="text">
-    <h1 class="name">Leufard Vallega</h1>
-    <p class="label">AI Video Editor</p>
-    <p class="tagline">Short-form videos that <span class="accent">stop the scroll</span>.</p>
-  </div>
-  <img class="photo" src="../assets/img/portrait.webp" alt="" width="366" height="470">
+  <div class="sky"></div>
+  <h1 class="name"><span>Leufard Vallega</span></h1>
+  <canvas></canvas>
+  <p class="job">AI Video Editor</p>
+  <script type="module">
+    import { createScene } from '../js/scene.js';
+    const screens = await Promise.all(['bathroom-480', 'real-estate-480', 'showreel-960', 'washweb-480', 'zunari-480', 'motivational-reel-480'].map(async name => {
+      const picture = new Image();
+      picture.src = `../assets/img/thumbs/${name}.webp`;
+      await picture.decode();
+      return { picture, video: null, ratio: picture.naturalWidth / picture.naturalHeight };
+    }));
+    const scene = createScene(document.querySelector('canvas'), screens);
+    scene.resize(Infinity);
+    scene.frame({ t: 0, dt: 9, progress: 0, mouse: [0, 0], front: 2, hover: -1, feet: 0.83, room: 0.285 });
+  </script>
 </body>
 </html>

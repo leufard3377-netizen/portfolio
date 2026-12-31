@@ -66,6 +66,11 @@ VERSIONED = ("css/style.css", "js/main.js", "js/scene.js")
 def meta_map(doc):
     return {m.attrs.get("name") or m.attrs.get("property"): m.attrs.get("content") for m in find_all(doc, "meta")}
 
+def pixels(path):
+    """All pixels of a picture as (r, g, b); what is see-through counts as black."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", "format=rgba,premultiply=inplace=1,format=rgb24", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+    return list(zip(raw[0::3], raw[1::3], raw[2::3]))
+
 class SiteTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -329,6 +334,30 @@ class SiteTest(unittest.TestCase):
         for want in [("icon", "assets/img/favicon.svg", None), ("icon", "assets/img/favicon-32.png", "32x32"),
                      ("apple-touch-icon", "assets/img/apple-touch-icon.png", None)]:
             self.assertIn(want, links)
-        for name, size in {"favicon-32.png": (32, 32), "apple-touch-icon.png": (180, 180), "og.jpg": (1200, 630)}.items():
+        for name, size in {"favicon-32.png": 32, "apple-touch-icon.png": 180}.items():
             info = probe(ROOT / "assets/img" / name)
-            self.assertEqual((info["width"], info["height"]), size, name)
+            self.assertEqual((info["width"], info["height"]), (size, size), name)
+            px, eighth = pixels(ROOT / "assets/img" / name), size // 8
+            for x, y in [(eighth, eighth), (size - 1 - eighth, eighth)]:
+                for got, ink in zip(px[y * size + x], (5, 7, 11)):
+                    self.assertAlmostEqual(got, ink, delta=3, msg=f"{name}: ground at {x}, {y}")
+            light = sum(min(p) > 195 for p in px) / len(px)
+            self.assertGreaterEqual(light, 0.03, f"{name}: the letters")
+            blue = sum(b > 180 and b > r + 60 for r, g, b in px) / len(px)
+            self.assertGreaterEqual(blue, 0.01, f"{name}: the line")
+        svg = (ROOT / "assets/img/favicon.svg").read_text("utf-8")
+        self.assertNotIn("<text", svg, "letters as shapes: an icon cannot load the page's font")
+
+    def test_social_preview_picture(self):
+        """Seen 300 px wide in a chat: night to the corners, the name in white, the blue line."""
+        card = ROOT / "assets/img/og.jpg"
+        info = probe(card)
+        self.assertEqual((info["width"], info["height"]), (1200, 630))
+        self.assertLessEqual(card.stat().st_size, 200_000)
+        px = pixels(card)
+        for x, y in [(5, 5), (1194, 5), (5, 624), (1194, 624)]:
+            self.assertLess(max(px[y * 1200 + x]), 60, f"corner {x}, {y}")
+        rows = [px[y * 1200:(y + 1) * 1200] for y in range(630)]
+        self.assertGreaterEqual(max(sum(b > 200 and b > r + 40 for r, g, b in row) for row in rows[315:]), 300, "the line, below the name")
+        name = [y for y, row in enumerate(rows[:300]) if sum(min(p) > 185 for p in row) > 60]
+        self.assertGreaterEqual(len(name), 45, "the name: at least 11 px high in a chat")
