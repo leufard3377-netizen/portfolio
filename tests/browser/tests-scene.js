@@ -360,7 +360,8 @@ T.test('scene: takes over without a jump', async () => {
     text.forEach((b, i) => { T.near(textAfter[i].left, b.left, 1, at + 'text ' + i + ' left'); T.near(textAfter[i].top, b.top, height === 616 && i > 2 ? 10 : 1, at + 'text ' + i + ' top'); });
     T.eq(win.scrollX, 0, at + 'nothing beside the window');
     if (!tall) continue;
-    await T.wait(1250);
+    // On a busy computer the scene moves on by 50 ms a frame at most, so frames count too, not only the clock.
+    const n = scene.frames; await T.wait(1250); await T.waitFor(() => scene.frames - n >= 40, 9000, at + '40 frames');
     const ring = links.map(box); scene.settle();
     links.map(box).forEach((b, i) => { if (b.right > 0 && b.left < width) T.near(ring[i].left, b.left, 12, at + 'screen ' + i + ' stands in the ring after 1.2 s'); });
     T.assert(Math.max(...ring.map((b, i) => Math.abs(b.left - before[i].left))) > 60, at + 'and that is another place');
@@ -531,7 +532,7 @@ T.test('scene: a lost graphics chip', async () => {
 T.test('scene: data saver', async () => {
   const { win, doc, view, loop } = await T.openSite({ ...COMPUTER, motion: 'off' }).then(s => ({ ...s, view: hero(s.doc), loop: i => $$(s.doc, '.hero__screens video')[i] }));
   Object.defineProperty(win.navigator, 'connection', { value: { saveData: true }, configurable: true }); theSwitch(doc).click(); const scene = await T.waitFor(() => view.scene, 8000, 'the scene'), n = scene.frames;
-  await T.wait(600); T.assert(scene.frames > n + 5, 'the scene moves'); T.eq([0, 1, 2, 3, 4, 5].map(i => loop(i).readyState + loop(i).paused), Array(6).fill(1), 'no loop is loaded'); T.eq(scene.boxes()[REEL].source, 'picture'); localStorage.removeItem('lv-effects');
+  await T.wait(600); await T.waitFor(() => scene.frames > n + 5, 5000, 'the scene moves'); T.eq([0, 1, 2, 3, 4, 5].map(i => loop(i).readyState + loop(i).paused), Array(6).fill(1), 'no loop is loaded'); T.eq(scene.boxes()[REEL].source, 'picture'); localStorage.removeItem('lv-effects');
 });
 T.test('scene: turned phone', async () => {
   const { win, doc, frame, view, links } = await withScene(PHONE_3D), turn = (w, h) => { frame.style.width = w + 'px'; frame.style.height = h + 'px'; };
