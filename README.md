@@ -64,6 +64,7 @@ Two additions to the address help when looking at the site:
    Then run `python tools/prepare_media.py --page`. It makes the card pictures. It also makes the loops, the
    portrait and the font again: they look the same, but git sees new files. This brings the old ones back:
    `git checkout -- assets/video/loops assets/font assets/img/portrait.webp`.
+   Careful: it also throws away a loop you have just changed on purpose. Commit that one first.
 5. In `index.html`, copy a whole card (`<li class="card reveal">` to `</li>`) into the right
    row. Change the slug in every path, the title, the description, the `aria-label`, the
    picture's `alt`, and `data-w`/`data-h` to the size the script printed. For several videos on one
@@ -87,6 +88,8 @@ the third. To swap one of the videos:
 2. In `index.html`, change the link, the picture, the loop and the title of that screen.
 3. In the tests, change `LOOPS` in `tests/test_media.py`, and `SCREENS` and `LOOPS_IN_LINK_ORDER` in
    `tests/test_site.py`. Delete the old loop.
+4. The link preview picture shows the same six. Change the picture in `tools/og-card.html` too, then run
+   `python tools/render_assets.py` (see "Remake the link preview picture and icons").
 
 Where the screens stand is written down twice, and the two belong together: `SLOT` in `js/scene.js` for the 3D
 scene, and the six lines `.hero__screens li:nth-child(...)` in `css/style.css` for the page without 3D. The test
@@ -111,7 +114,8 @@ The showreel is the film in the middle of the first screen. It is the first entr
 its own: `poster` (the second its picture is taken from), `crf`, `maxrate` and `audio` (quality), and
 `limit` (15 MB instead of 8 MB). Put a copy of the new film in `raw/` and change `source` and `poster` there, and
 `source` and `start` of `showreel` in `LOOPS`; `start` is the same second as `poster`, so the silent loop begins with the
-picture. Then run `python tools/prepare_media.py --only showreel` and `python tools/prepare_media.py --page`.
+picture. Then run `python tools/prepare_media.py --only showreel` and `python tools/prepare_media.py --page`,
+and `python tools/render_assets.py` for the link preview picture, which shows the showreel too.
 Keep it 16:9 and at 1920 x 1080. The loop shows the whole film once; if the new
 film is not 25 seconds long, `test_size_length_weight` in `tests/test_media.py` needs its length.
 
@@ -155,3 +159,15 @@ It renders `assets/img/og.jpg` from `tools/og-card.html` and the PNG icons from
 
 GitHub Pages publishes the `main` branch. Commit and push to `main`, and the site updates within
 a few minutes. Never commit `raw/` or any file over 50 MB.
+
+A large change is made on a branch of its own. Merge it as one step, so that one command can take it back:
+
+```
+git merge --no-ff my-branch
+```
+
+To bring back the page as it was before, undo that merge and push. `git log --merges -1` shows its id:
+
+```
+git revert -m 1 <id of the merge>
+```
