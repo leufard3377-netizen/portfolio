@@ -1267,7 +1267,7 @@ html:not(.js) .hero__play { display: none; }
   min-height: 92vh;
   min-height: 92svh;
   margin-top: var(--gap-section);
-  padding: 13vh 0 max(120px, 15.8vw + 16px); /* the line of the picture: in a low window the section grows, so that no text stands on it */
+  padding: 13vh 0 max(120px, 22vw); /* the line of the picture is at 15.8vw: in a low window the section grows, so that the links stand above it and its brightest mountains */
   background: url("../assets/img/scene/contact.webp") 50% 100% / cover no-repeat;
   text-align: center;
 }

@@ -395,6 +395,21 @@ T.test('contact: the year follows the calendar', async () => {
   T.eq([await year(), await year(2031), await year(1999)], [String(Math.max(2026, new Date().getFullYear())), '2031', '2026'], 'today, 2031, a wrong clock');
 });
 // The line and its light belong to the picture behind the block.
+T.test('contact: the links stand out from the mountains', async () => {   // against the brightest 2 % of the picture behind them; 4.5 is the limit of WCAG AA
+  const picture = new Image(); picture.src = '/assets/img/scene/contact.webp'; await picture.decode();
+  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), low = [];
+  for (const [width, height] of [...WIDE, [1920, 700], ...TALL]) {
+    const { win, doc } = await T.openSite({ width, height, motion: 'off' }), b = box($(doc, '#contact')), k = Math.max(b.width / 1920, b.height / 1080);
+    for (const a of $$(doc, '.contact__line a')) {
+      const t = letters(a); c.width = Math.round(t.width); c.height = Math.round(t.height);
+      x.drawImage(picture, b.left + (b.width - 1920 * k) / 2 - t.left, b.bottom - 1080 * k - t.top, 1920 * k, 1080 * k);
+      const d = x.getImageData(0, 0, c.width, c.height).data, all = []; for (let i = 0; i < d.length; i += 4) all.push(lum([d[i], d[i + 1], d[i + 2]]));
+      const ratio = (lum(win.getComputedStyle(a).color.match(/\d+/g).map(Number)) + 0.05) / (all.sort((p, q) => p - q)[Math.floor(all.length * 0.98)] + 0.05);
+      if (ratio < 4.9) low.push(width + 'x' + height + ' ' + a.textContent.slice(0, 10) + ' ' + ratio.toFixed(1));
+    }
+  }
+  T.eq(low, []);
+});
 T.test('contact: every text stands above the bright line', async () => {
   const picture = new Image(); picture.src = '/assets/img/scene/contact.webp'; await picture.decode();
   const c = document.createElement('canvas'); c.width = 1; c.height = 540;
