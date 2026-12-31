@@ -409,6 +409,7 @@ T.test('print: dark text on white', async () => {
     const weak = $$(doc, 'h1, h2, h3, h4, p, a, li, figcaption, th, td').filter(el => el.textContent.trim() && !el.closest('.lightbox, .skip-link'))
       .filter(el => contrast(nums(win.getComputedStyle(el).color), [255, 255, 255]) < 4.5).map(el => el.textContent.trim().slice(0, 30));
     T.eq(weak, [], page + ', texts under 4.5:1');
+    if (page !== 'index.html') T.eq(win.getComputedStyle($(doc, '.how__land')).display, 'none', 'no landscape behind its title');
     if (page === 'index.html') {
       for (const span of $$(doc, '.hero__name span')) T.assert(contrast(nums(win.getComputedStyle(span).color), [255, 255, 255]) > 4.5 && win.getComputedStyle(span).backgroundImage === 'none', 'the name is ink on paper');
       T.eq([win.getComputedStyle($(doc, '.hero__view')).backgroundImage, ...['.hero__land', '.row__back'].map(s => win.getComputedStyle($(doc, s)).display)], ['none', 'none', 'none'], 'no landscape behind text');
@@ -1323,7 +1324,7 @@ const menuLink = (doc, text) => $$(doc, '.nav__link').find(a => a.textContent ==
 // main.js is added by hand, so that the test also hears errors that come later (the home page's intro
 // starts up to 800 ms after the script).
 T.test('how: the script runs to its end, and no error follows', async () => {
-  const { win, doc } = await T.openSite({ ...HOW, strip: 'main' });
+  const { win, doc } = await T.openSite({ ...HOW, strip: 'main', scene: true });
   const errors = [];
   win.addEventListener('error', e => errors.push(e.message));
   win.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
@@ -1347,6 +1348,49 @@ T.test('how: the menu marks this page, Contact at the bottom, then this page aga
   await marked('Contact', 'true', 'at the bottom');
   await T.scrollToY(win, 0);
   await marked('How I Work', null, 'back at the top');
+});
+T.test('how: colours', async () => {
+  const { win, doc } = await T.openSite({ ...HOW, width: 1440, motion: 'off' }), colour = el => win.getComputedStyle(el).color;
+  for (const [name, list] of [['white', 'h1, h2:not(.label), h3, .note, .price tr:last-child > *, .log__line--wrong > :last-child'], ['silver', '.how__lead, .text, .price tr:first-child > *, .log__line:first-child > :last-child'],
+    ['steel', '.label, .card__desc, .log__time, .log__more'], ['ice', '.contact__line a']]) {
+    const all = $$($(doc, 'main'), list); T.assert(all.length >= list.split(', ').length, name); for (const el of all) T.eq(colour(el), NIGHT[name], el.textContent.trim().slice(0, 30));
+  }
+  // Tags lie on pictures: the worst that can be under them is white.
+  for (const el of $$(doc, '.card__tag, .sheet__play, .card__pill')) {
+    const [r, g, b, a = 1] = nums(win.getComputedStyle(el).backgroundColor), ground = [r, g, b].map(v => v * a + 255 * (1 - a));
+    T.assert(contrast(nums(colour(el)), ground) >= 4.5, el.textContent + ' on a white picture: ' + contrast(nums(colour(el)), ground).toFixed(2));
+  }
+  for (const [text, tile] of [['.log__time', '.log'], ['.log__more', '.log'], ['.card__desc', 'body']]) { const c = contrast(nums(colour($(doc, text))), nums(win.getComputedStyle($(doc, tile)).backgroundColor)); T.assert(c >= 4.5, text + ': ' + c.toFixed(2)); }
+});
+T.test('how: no 3D here', async () => {
+  const { win, doc } = await T.openSite({ ...HOW, scene: true }); await T.wait(1500);
+  T.eq([win.performance.getEntriesByType('resource').filter(e => e.name.includes('scene.js')).length, $$(doc, '.hero__canvas').length, doc.documentElement.classList.contains('has-scene')], [0, 0, false]);
+});
+T.test('how: the horizon never sits behind small text', async () => {
+  for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 950], [2560, 1080]]) {
+    const { win, doc } = await T.openSite({ ...HOW, width, height, motion: 'off' }), at = width + 'px, ', land = $(doc, '.how__land'); await land.decode();
+    const b = box(land), wide = doc.documentElement.clientWidth, css = win.getComputedStyle(land), c = document.createElement('canvas'); c.width = Math.round(b.width); c.height = Math.round(b.height);
+    // The picture as the page shows it: faded to the left by its mask, on the ink of the page.
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(land, 0, 0, c.width, c.height);
+    if (css.maskImage !== 'none') {
+      const fade = x.createLinearGradient(0, 0, c.width, 0), stops = [...css.maskImage.match(/^linear-gradient\(90deg, (.*)\)$/)[1].matchAll(/(rgba?\([^)]*\)) ([\d.]+)%/g)];
+      T.assert(stops.length > 1, at + 'the mask is read'); for (const [, colour, share] of stops) fade.addColorStop(share / 100, colour);
+      x.globalCompositeOperation = 'destination-in'; x.fillStyle = fade; x.fillRect(0, 0, c.width, c.height);
+    }
+    x.globalCompositeOperation = 'destination-over'; x.fillStyle = NIGHT.ink; x.fillRect(0, 0, c.width, c.height);
+    const right = Math.min(c.width, Math.round(wide - b.left)), rows = Array.from({ length: c.height }, (_, y) => { const d = x.getImageData(right - 200, y, 200, 1).data; let most = 0; for (let i = 0; i < 800; i += 4) most = Math.max(most, lum(d.subarray(i, i + 3))); return most; }), line = b.top + rows.indexOf(Math.max(...rows));
+    const lead = $(doc, '.how__lead'), label = $(doc, '.how__sheet .label');
+    T.assert(line > box(lead).bottom - 40 && line < box($(doc, '.sheet')).top, at + 'the line runs between lead and sheet: ' + [box(lead).bottom, line, box(label).top].map(Math.round));
+    T.assert(Math.max(...rows) > 0.12, at + 'it can be seen: ' + Math.max(...rows).toFixed(2)); T.assert(b.right >= wide - 1, at + 'as far as the edge');
+    for (const el of [$(doc, '.how__title'), lead, label, ...$$(doc, '.nav__link, .nav__menu .switch').filter(el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))]) {
+      const range = doc.createRange(); range.selectNodeContents(el); let worst = 99;
+      for (const r of range.getClientRects()) {
+        const [l, t, w, h] = [r.left - b.left, r.top - b.top, r.width, r.height].map(Math.round); if (w < 1 || h < 1 || t + h <= 0 || l + w <= 0) continue;
+        const d = x.getImageData(l, t, w, h).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3]) worst = Math.min(worst, contrast(nums(win.getComputedStyle(el).color), d.subarray(i, i + 3)));
+      }
+      T.assert(worst >= 4.5, at + el.textContent.trim().slice(0, 20) + ': ' + worst.toFixed(2) + ':1');
+    }
+  }
 });
 T.test('how: the sheet has 12 columns, 6 on a phone, and fits the first screen of a laptop', async () => {
   for (const [width, columns] of [[1440, 12], [768, 12], [767, 6], [390, 6], [320, 6]]) {

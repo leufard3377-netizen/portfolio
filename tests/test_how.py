@@ -115,6 +115,14 @@ class HowPageTest(unittest.TestCase):
         self.assertEqual([n for n, i in enumerate(items, 1) if i.tag == "a"], [36])
         self.assertTrue(pictures[-1].attrs["alt"])
 
+    def test_horizon_behind_the_title(self):
+        """One still picture of the scene, a decoration, before the title. No other picture of the page is one."""
+        scenes = [i for i in find_all(self.doc, "img") if i.attrs["src"].startswith("assets/img/scene/")]
+        self.assertEqual([(i.attrs["src"], i.attrs["alt"], classes(i)) for i in scenes], [("assets/img/scene/contact.webp", "", ["how__land"])])
+        self.assertIn(self.sections[0], list(lineage(scenes[0])))
+        order = [n for n in find_all(self.sections[0]) if n is scenes[0] or n.tag == "h1"]
+        self.assertEqual([n.tag for n in order], ["img", "h1"])
+
     def test_the_numbers_add_up(self):
         """The heading, the sheet, the text and the price table tell the same story."""
         def cents(s):

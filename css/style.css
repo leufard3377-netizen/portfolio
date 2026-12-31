@@ -999,14 +999,37 @@ html:not(.js) .hero__play { display: none; }
 }
 
 /* ---------- How I Work page ---------- */
-.how { padding-top: 56px; }
+.how {
+  padding-top: 56px;
+  overflow-x: clip;
+}
+/* The horizon: a picture that hangs from the end of the lead (rows 1 and 2 of the grid). Its bright line, 72.8% down,
+   runs through the gap above the sheet. In wide windows it stands on the right and fades towards the text. */
+.how > .container {
+  --rise: 84px; /* from the lead to the sheet */
+  --land: max(100vw, 860px);
+  position: relative;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.how__land {
+  position: absolute;
+  z-index: -1;
+  grid-area: 1 / 1 / 3 / 2;
+  top: calc(100% + var(--rise) * 0.42 - var(--land) * 0.4095);
+  left: calc(50% - var(--land) / 2);
+  width: var(--land);
+  max-width: none;
+  height: auto;
+}
 .how__lead {
   max-width: 760px;
   margin-top: 20px;
   font-size: 20px;
   line-height: 1.4;
 }
-.how__sheet { margin-top: 44px; }
+.how__sheet { margin-top: var(--rise); }
 .text {
   max-width: 640px;
   margin-top: 16px;
@@ -1143,6 +1166,15 @@ html:not(.js) .hero__play { display: none; }
   .pairs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 1024px) {
+  .how > .container {
+    --rise: 64px;
+    --land: 72vw;
+  }
+  .how__land {
+    left: calc(50% + 50vw - var(--land));
+    -webkit-mask-image: linear-gradient(90deg, transparent 20%, var(--ink) 76%);
+    mask-image: linear-gradient(90deg, transparent 20%, var(--ink) 76%);
+  }
   .split {
     grid-template-columns: minmax(0, 1fr) var(--side);
     align-items: center;
@@ -1597,6 +1629,7 @@ html.anim { scroll-behavior: smooth; }
   .js .hero__play,
   .js .contact__copy,
   .hero__land,
+  .how__land,
   .row__back,
   .row__group + .row__group .row__back,
   .about__line { display: none; }
