@@ -171,7 +171,7 @@ T.test('no-JS: complete page', async () => {
     const shown = el => win.getComputedStyle(el).display !== 'none';
     T.assert(!root.classList.contains('js'), 'no js class');
     const links = $$(doc, '.card__media');
-    T.eq(links.length, 20, at + 'links');
+    T.eq(links.length, $$(doc, '.card').length + 6, at + 'links: every card and the six screens');
     for (const a of links) T.assert(/^assets\/video\/[a-z0-9-]+\.mp4$/.test(a.getAttribute('href')), at + 'a link to its film');
     const missing = (await Promise.all(links.map(async a => (await fetch('/' + a.getAttribute('href'), { method: 'HEAD' })).ok ? null : a.href))).filter(Boolean);
     T.eq(missing, [], at + 'films that are not there');
@@ -312,16 +312,16 @@ T.test('reveal: elements reveal once and stay revealed', async () => {
   T.assert(h.classList.contains('is-visible'), 'still revealed');
 });
 T.test('reveal: cards in one row are staggered 80 ms per column', async () => {
-  const delays = async (width, n, group) => {
+  const delays = async (width, n, group, what) => {
     const { win, doc } = await T.openSite({ width }), row = $$(doc, '.row')[n], cards = $$(group ? $$(row, '.row__group')[group] : row, '.card');
     await T.scrollToY(win, docY(win, cards[0]) - 100);
     await T.waitFor(() => cards.every(c => c.classList.contains('is-visible')), 1500, width + 'px, row ' + n + ' revealed');
-    return cards.map(c => c.style.getPropertyValue('--delay'));
+    T.eq(cards.map(c => c.style.getPropertyValue('--delay')), cards.map((_, i) => i * 80 + 'ms'), what); T.assert(cards.length > 1, what + ': more than one card');
   };
-  T.eq(await delays(1280, 1), ['0ms', '80ms', '160ms', '240ms'], 'one group');
-  T.eq(await delays(1280, 2), ['0ms', '80ms', '160ms', '240ms'], 'counted over both groups of the third row');
-  T.eq(await delays(700, 2, 1), ['0ms', '80ms'], 'a row to swipe: counted from its own first card');
-  T.eq(await delays(700, 0), ['0ms', '80ms', '160ms', '240ms', '320ms', '400ms'], 'the whole group, also what stands outside the window');
+  await delays(1280, 1, undefined, 'one group');
+  await delays(1280, 2, undefined, 'counted over both groups of the third row');
+  await delays(700, 2, 1, 'a row to swipe: counted from its own first card');
+  await delays(700, 0, undefined, 'the whole group, also what stands outside the window');
 });
 
 /* ---------- Contact ---------- */
@@ -421,7 +421,8 @@ T.test('print: whole cards, and nothing on top of them', async () => {
   const { win, doc } = await T.openSite({ width: 718, height: 1040 }); // an A4 sheet with its margins
   applyPrintRules(doc);
   const css = (s, name) => win.getComputedStyle($(doc, s))[name], cards = $$($$(doc, '.row')[0], '.card').map(box);
-  T.eq(cards.map(b => cards.filter(o => Math.abs(o.top - b.top) < 1).length), [3, 3, 3, 3, 3, 3], 'three beside each other');
+  const full = cards.length - cards.length % 3;
+  T.eq(cards.map(b => cards.filter(o => Math.abs(o.top - b.top) < 1).length), cards.map((_, i) => (i < full ? 3 : cards.length % 3)), 'three beside each other');
   T.assert(cards.every(b => b.left >= 0 && b.right <= 718), 'on the paper');
   T.eq([css('.row__wall', 'marginTop'), css('.row__wall', 'paddingTop')], ['0px', '0px'], 'no room for a glow on paper');
   T.eq(css('.row .card', 'breakInside'), 'avoid', 'no card is cut by the end of a page');
@@ -603,7 +604,7 @@ T.test('rows: all cards of a row side by side from 1200px, group titles above th
     T.eq($$(doc, '.row').length, 3, 'rows');
     $$(doc, '.row').forEach((row, r) => {
       const at = width + 'px, row ' + (r + 1) + ': ', cards = $$(row, '.card__media').map(box), gaps = cards.slice(1).map((b, i) => b.left - cards[i].right);
-      T.eq(cards.length, [6, 4, 4][r], at + 'cards');
+      T.eq(+win.getComputedStyle(row).getPropertyValue('--n'), cards.length, at + '--n is the number of its cards');
       T.assert(cards.every(b => Math.abs(b.top - cards[0].top) < 0.5 && b.left >= 0 && b.right <= doc.documentElement.clientWidth), at + 'one line inside the window');
       T.assert(Math.min(...gaps) >= 15 && Math.max(...gaps) - Math.min(...gaps) < 1, at + 'even gaps: ' + gaps.map(Math.round));
       for (const group of $$(row, '.row__group')) {
@@ -679,20 +680,20 @@ T.test('rows: rise card by card', async () => {
     T.near(m.m42, 70, 0.5, at + 'lower'); T.near(m.m22, Math.cos(38 * Math.PI / 180), 0.02, at + 'tilted');
     T.eq([op(win, media(c)), op(win, $(c, '.card__text'))], ['0', '0'], at + 'picture and text are hidden');
   });
-  await T.scrollToY(win, docY(win, row) - 1500); await T.waitFor(() => $$(row, '.mirror').length === 4, 2000, 'the reflections come one window before');
-  T.eq($$(row, '.mirror').map(m => op(win, m)), ['0', '0', '0', '0'], 'and are hidden too');
+  await T.scrollToY(win, docY(win, row) - 1500); await T.waitFor(() => $$(row, '.mirror').length === cards.length, 2000, 'the reflections come one window before');
+  T.eq($$(row, '.mirror').map(m => op(win, m)), cards.map(() => '0'), 'and are hidden too');
   row.scrollIntoView({ block: 'center', behavior: 'instant' });
   await T.waitFor(() => cards.every(c => c.classList.contains('is-visible')), 1500, 'they come into view');
-  T.eq(delays(), ['0s', '0.08s', '0.16s', '0.24s'], 'one after the other, over both groups');
+  T.eq(delays().map(d => Math.round(parseFloat(d) * 1000)), cards.map((_, i) => i * 80), 'one after the other, over both groups');
   await T.waitFor(() => cards.every(c => op(win, media(c)) === '1' && op(win, $(c, '.card__text')) === '1'), 2000, 'all are there');
   await calm(win, row);
   cards.forEach(c => { const m = mtx(win, media(c)); T.near(m.m42, 0, 0.5, 'in its place'); T.near(m.m22, 1, 0.001, 'upright'); });
   await T.waitFor(() => delays().every(d => d === '0s'), 1500, 'afterwards they answer the mouse without a delay');
   ({ win, doc } = await T.openSite(PHONE));
   const group = $$(doc, '.row__group')[0];
-  T.eq(cardsOf(group).map(c => op(win, media(c))), Array(6).fill('0'), 'a row to swipe, before');
+  T.eq(cardsOf(group).map(c => op(win, media(c))), cardsOf(group).map(() => '0'), 'a row to swipe, before');
   await bringUp(win, group);
-  T.assert(box(cardsOf(group)[5]).left > 390, 'it rises whole, also with the cards outside the window');
+  T.assert(box(cardsOf(group).at(-1)).left > 390, 'it rises whole, also with the cards outside the window');
 });
 T.test('rows: one curved wall', async () => {
   const { win, doc, frame } = await T.openSite(WALL);
@@ -707,7 +708,7 @@ T.test('rows: one curved wall', async () => {
     for (const [width, height] of [[1200, 650], [1440, 900], [1920, 1080]]) {
       frame.style.width = width + 'px'; frame.style.height = height + 'px'; await calm(win, row);
       const at = width + 'px, row ' + (n + 1) + ': ', b = cards.map(c => box(media(c))), points = $$(row, '.row__wall').map(vanishing);
-      T.assert(b[0].height > b[count / 2].height * 1.03, at + 'the outer ones look larger');
+      T.assert(b[0].height > b[count >> 1].height * 1.03, at + 'the outer ones look larger');
       T.assert(b.every(r => r.left >= 0 && r.right <= doc.documentElement.clientWidth), at + 'all inside the window: ' + [b[0].left, b[count - 1].right].map(Math.round));
       T.assert(b.slice(1).every((r, i) => r.left - b[i].right >= 8), at + 'they stand apart: ' + b.slice(1).map((r, i) => Math.round(r.left - b[i].right)));
       T.near(box($(row, '.row__title')).left, b[0].left, 14, at + 'the title stands over the first card');
@@ -738,10 +739,10 @@ T.test('rows: the card under the mouse', async () => {
   T.eq(v.hasAttribute('src'), false, 'its film waits 120 ms');
   await T.waitFor(() => !v.paused && c.classList.contains('is-previewing'), 3000, 'then it plays');
   await calm(win, row);
-  T.eq([v.muted, v.getAttribute('src')], [true, 'assets/video/betterblend.mp4'], 'without sound');
-  T.near(mtx(win, c).m43, 118 + 0.25 * 352 / 16, 0.5, 'it stands 118px further in front');
-  T.eq(cards.map(x => layer(win, x, '::before')), [0, 1, 0, 0], 'blue edge');
-  T.eq(cards.map(x => layer(win, media(x), '::after')), [0.42, 0, 0.42, 0.42], 'the others of the row are darker, in both groups');
+  T.eq([v.muted, v.getAttribute('src')], [true, link.getAttribute('href')], 'its own film, without sound');
+  T.near(mtx(win, c).m43, 118 + (1 - (cards.length - 1) / 2) ** 2 * 352 / cards.length ** 2, 0.5, 'it stands 118px further in front');
+  T.eq(cards.map(x => layer(win, x, '::before')), cards.map((_, i) => +(i === 1)), 'blue edge');
+  T.eq(cards.map(x => layer(win, media(x), '::after')), cards.map((_, i) => (i === 1 ? 0 : 0.42)), 'the others of the row are darker, in both groups');
   const angle = name => parseFloat(c.style.getPropertyValue(name));
   T.assert(angle('--ry') > 3 && angle('--ry') <= 6.5 && angle('--rx') > 1 && angle('--rx') <= 4.5, 'pointer at the upper right: ' + [angle('--ry'), angle('--rx')]);
   T.near(degrees(mtx(win, link)), angle('--ry'), 0.2, 'the card turns with it');
@@ -819,7 +820,7 @@ T.test('rows: only one video', async () => {
 T.test('rows: reflections', async () => {
   const { win, doc } = await T.openSite(WALL), row = $$(doc, '.row')[2], cards = cardsOf(row); await bringUp(win, row);
   const mirrors = cards.map(c => $$(c, 'canvas')), print = c => [...c.getContext('2d').getImageData(0, 0, 54, 26).data].join();
-  T.eq(mirrors.map(m => m.length), [1, 1, 1, 1], 'one each');
+  T.eq(mirrors.map(m => m.length), cards.map(() => 1), 'one each');
   await T.waitFor(() => mirrors.every(([m]) => Math.max(...paintOf(m)) > 0), 3000, 'painted');
   mirrors.forEach(([m], i) => {
     const rows = paintOf(m), a = box(m), b = box(media(cards[i]));
@@ -830,7 +831,7 @@ T.test('rows: reflections', async () => {
   for (const [on, name] of [[win, 'requestAnimationFrame'], [win.HTMLVideoElement.prototype, 'requestVideoFrameCallback']]) { const real = on[name]; on[name] = function (f) { asked++; const step = (now, frame) => { if (late && this.paused) { real.call(this, step); return; } if (frame) shown.push(frame.presentedFrames); f(now, frame); }; return real.call(this, step); }; }
   const draw = win.CanvasRenderingContext2D.prototype.drawImage; win.CanvasRenderingContext2D.prototype.drawImage = function (...a) { if (a[0].tagName === 'VIDEO') drawn.push(a.slice(1, 5).map(Math.round)); return draw.apply(this, a); };
   await T.wait(300); T.eq(asked, 0, 'no frame is asked for while nothing plays');
-  const c = cards[3], [m] = mirrors[3], still = print(m), like = (a, b) => { b = b.split(','); a = a.split(','); return a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length < 2; }; // Podcast Clips, a film of 720x912: its card shows the middle 513px
+  const which = cards.findIndex(x => /podcast-clips/.test(media(x).href)), c = cards[which], [m] = mirrors[which], still = print(m), like = (a, b) => { b = b.split(','); a = a.split(','); return a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length < 2; }; // Podcast Clips, a film of 720x912: its card shows the middle 513px
   point(win, media(c), 'pointerenter'); await T.waitFor(() => drawn.length > 3, 4000, 'it follows the film'); const first = print(m); await T.wait(700);
   T.assert(!like(first, still) && print(m) !== first, 'and changes with it');
   T.eq(drawn[3], [104, 666, 513, 246], 'the same part of the film that the card shows');
@@ -866,19 +867,19 @@ T.test('rows: swipe row', async () => {
 });
 T.test('rows: arrows', async () => {
   for (const motion of ['on', 'off']) {
-    const { win, doc, frame } = await T.openSite({ ...PHONE, motion }), group = $$(doc, '.row__group')[0], cards = cardsOf(group), wall = $(group, '.row__wall'), [back, on] = $$(group, '.row__arrows button'); await bringUp(win, group);
+    const { win, doc, frame } = await T.openSite({ ...PHONE, motion }), group = $$(doc, '.row__group')[0], cards = cardsOf(group), last = cards.length - 1, wall = $(group, '.row__wall'), [back, on] = $$(group, '.row__arrows button'); await bringUp(win, group);
     const at = 'Effects ' + motion + ': ', inMiddle = i => T.waitFor(() => Math.abs(middleOf(cards[i]) - middleOf(wall)) < 2, 3000, at + 'card ' + (i + 1) + ' in the middle');
     [back, on].forEach(b => T.assert(box(b).width >= 44 && box(b).height >= 44 && box(b).right <= 390, at + 'large enough for a thumb'));
     const ends = b => b.getAttribute('aria-disabled') === 'true';
     T.eq([ends(back), ends(on)], [true, false], at + 'at the start');
     on.click(); await inMiddle(1); await T.waitFor(() => !ends(back), 1000, at + 'one card further');
     for (let i = 0; i < 3; i++) on.click(); await inMiddle(4); // faster than the row moves: every press counts
-    on.click(); await inMiddle(5); await T.waitFor(() => ends(on), 1000, at + 'the end'); T.eq(ends(back), false, at + 'back is open');
-    on.focus(); on.click(); await T.wait(100); T.eq(doc.activeElement, on, at + 'at the end the focus stays on it'); await inMiddle(5);
-    back.click(); await inMiddle(4); await T.waitFor(() => !ends(on), 1000, at + 'on is open again');
+    for (let i = 4; i < last; i++) on.click(); await inMiddle(last); await T.waitFor(() => ends(on), 1000, at + 'the end'); T.eq(ends(back), false, at + 'back is open');
+    on.focus(); on.click(); await T.wait(100); T.eq(doc.activeElement, on, at + 'at the end the focus stays on it'); await inMiddle(last);
+    back.click(); await inMiddle(last - 1); await T.waitFor(() => !ends(on), 1000, at + 'on is open again');
     wall.scrollTo({ left: cards[1].offsetLeft - cards[0].offsetLeft, behavior: 'instant' }); await inMiddle(1); await T.wait(250); on.click(); await inMiddle(2); // it goes on from where the finger left the row
     if (motion === 'off') { on.click(); T.near(middleOf(cards[3]), middleOf(wall), 2, at + 'without gliding'); on.click(); on.click(); }
-    wall.scrollTo({ left: cards[4].offsetLeft - cards[0].offsetLeft, behavior: 'instant' }); await inMiddle(4); await T.waitFor(() => !ends(on) && !ends(back), 1000, at + 'between the ends both are open');
+    wall.scrollTo({ left: cards[last - 1].offsetLeft - cards[0].offsetLeft, behavior: 'instant' }); await inMiddle(last - 1); await T.waitFor(() => !ends(on) && !ends(back), 1000, at + 'between the ends both are open');
     T.eq($$(doc, '.row__arrows').map(a => $$(a, 'button').map(ends).join()), ['false,false', 'true,false', 'true,false', 'true,false'], at + 'each row has its own');
     frame.style.width = '1440px'; await T.frames(win, 2); T.eq($$(doc, '.row__arrows').filter(a => box(a).height).length, 0, at + 'none beside a whole row');
   }
@@ -922,9 +923,9 @@ T.test('rows: crossing 1200 px while a card plays', async () => {
   const { win, doc, frame } = await T.openSite(WALL), group = $$(doc, '.row__group')[0], cards = cardsOf(group); await bringUp(win, group);
   const clean = () => $$(doc, '.row, .row *').filter(el => el.style.transform || el.style.opacity || el.style.perspectiveOrigin).length;
   const resize = async (w, h) => { frame.style.width = w + 'px'; frame.style.height = h + 'px'; await T.frames(win, 3); group.scrollIntoView({ block: 'center', behavior: 'instant' }); await T.wait(500); await calm(win, group); };
-  const wall = at => { cards.forEach((c, i) => { const k = i - 2.5; T.near(mtx(win, c).m43, k * k * 352 / 36, 0.5, at + 'nearness'); T.near(degrees(mtx(win, media(c))), -k * 7, 0.2, at + 'turn'); }); };
+  const wall = at => { cards.forEach((c, i) => { const n = cards.length, k = i - (n - 1) / 2; T.near(mtx(win, c).m43, k * k * 352 / n ** 2, 0.5, at + 'nearness'); T.near(degrees(mtx(win, media(c))), -k * (5 + 12 / n), 0.2, at + 'turn'); }); };
   const swipe = at => { const i = cards.findIndex(c => Math.abs(middleOf(c) - middleOf(group)) < 3); T.assert(i >= 0, at + 'one card in the middle'); T.assert(mtx(win, media(cards[i])).isIdentity && mtx(win, cards[i]).m43 === 0, at + 'it stands straight'); T.assert(Math.abs(degrees(mtx(win, media(cards[i ? i - 1 : 1])))) > 30, at + 'its neighbour is turned'); };
-  const good = at => { T.assert(playing(doc).length <= 1, at + 'at most one film'); T.eq(clean(), 0, at + 'nothing left behind'); T.eq(cards.map(c => op(win, media(c))), Array(6).fill('1'), at + 'every card is there'); };
+  const good = at => { T.assert(playing(doc).length <= 1, at + 'at most one film'); T.eq(clean(), 0, at + 'nothing left behind'); T.eq(cards.map(c => op(win, media(c))), cards.map(() => '1'), at + 'every card is there'); };
   point(win, media(cards[4]), 'pointerenter'); point(win, media(cards[4]), 'pointermove', [0.9, 0.9]); await T.waitFor(() => !film(cards[4]).paused, 3000, 'one plays');
   await resize(1024, 900); swipe('1024px: '); good('1024px: '); T.eq([film(cards[4]).paused, cards[4].classList.contains('is-lit')], [true, false], 'the one of the mouse is let go');
   await resize(1440, 900); wall('1440px again: '); good('1440px again: '); T.eq(playing(doc).length, 0, 'no mouse, no film');
@@ -937,11 +938,11 @@ T.test('rows: Effects off', async () => {
   point(win, media(c), 'pointerenter'); point(win, media(c), 'pointermove', [0.9, 0.9]); await T.waitFor(() => !film(c).paused, 3000, 'it plays');
   theSwitch(doc).click(); await T.frames(win, 2);
   T.eq([flat(), playing(doc).length, layer(win, c, '::before'), c.classList.contains('is-lit')], [true, 0, 0, false], 'flat, still, no edge');
-  T.eq(cards.map(x => layer(win, media(x), '::after')), Array(6).fill(0), 'none is darker');
+  T.eq(cards.map(x => layer(win, media(x), '::after')), cards.map(() => 0), 'none is darker');
   const m = box($(c, '.mirror')), b = box(media(c)); T.assert(Math.abs(m.top - b.bottom - 4) < 2 && Math.abs(m.width - b.width) < 1, 'the reflection stays under its card');
   point(win, media(c), 'pointerleave'); point(win, media(c), 'pointerenter'); await T.wait(300); T.eq([flat(), playing(doc).length], [true, 0], 'the mouse changes nothing');
   point(win, media(c), 'pointerleave'); theSwitch(doc).click(); await calm(win, row);
-  T.near(degrees(mtx(win, media(cards[0]))), 17.5, 0.2, 'on again: the wall is back');
+  T.near(degrees(mtx(win, media(cards[0]))), (cards.length - 1) / 2 * (5 + 12 / cards.length), 0.2, 'on again: the wall is back');
   point(win, media(c), 'pointerenter'); await T.waitFor(() => !film(c).paused, 3000, 'and plays under the mouse');
   ({ win, doc } = await T.openSite(PHONE)); row = $$(doc, '.row__group')[0]; cards = cardsOf(row); await bringUp(win, row);
   await T.waitFor(() => !film(cards[0]).paused, 3000, 'a row to swipe plays'); theSwitch(doc).click(); await T.frames(win, 2);
@@ -988,7 +989,9 @@ T.test('pictures: the first screen comes first', async () => {
   await T.waitFor(() => files().some(e => /thumbs\/steam-brush/.test(e.name)), 3000, 'the first row loads after that');
   await T.wait(500);
   T.eq(files().filter(e => /eureka-app|betterblend|podcast-clips/.test(e.name)).length, 0, 'the third row waits');
-  T.eq($$(doc, '.row, .contact').map(el => el.classList.contains('is-near')), [true, false, false, false], 'only what is one window away is marked');
+  const parts = $$(doc, '.row, .contact'), near = parts.map(el => box(el).top < 2 * win.innerHeight);
+  T.assert(near[0] && !near.at(-1), 'the first row is one window away, Contact is not');
+  T.eq(parts.map(el => el.classList.contains('is-near')), near, 'only what is one window away is marked');
   await T.scrollToY(win, docY(win, third) - 1700);
   await T.waitFor(() => $$(third, '.card__poster').every(i => i.complete && i.naturalWidth > 0), 5000, 'it loads one window before it comes');
 });

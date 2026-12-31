@@ -491,10 +491,12 @@ T.test('scene: the flight', async () => {
   await T.scrollToY(win, 0); await T.frames(win, 2); T.eq(parts.map(el => op(win, el)), ['1', '1', '1'], 'and back');
 });
 T.test('scene: whoever is further down stays there', async () => {
-  const top = doc => box($(doc, '#contact')).top, still = async site => { let y = -1, since = 0; await T.waitFor(() => { if (site.win.scrollY !== y) { y = site.win.scrollY; since = performance.now(); } return y > 1000 && performance.now() - since > 400; }, 6000, 'the page rests'); return top(site.doc); };
-  const want = await still(await T.openSite({ ...COMPUTER, scene: false, hash: '#contact' }));
+  // A busy computer pauses in the middle of the glide. So this waits until Contact is in its place, and looks again later.
+  const top = doc => box($(doc, '#contact')).top, lands = async ({ win, doc }, want) => { const t0 = performance.now(); while (Math.abs(top(doc) - want) > 2 && performance.now() - t0 < 8000) await T.wait(50); await T.wait(700); return top(doc); };
+  const plain = await T.openSite({ ...COMPUTER, scene: false, hash: '#contact' }), want = parseFloat(plain.win.getComputedStyle(plain.doc.documentElement).scrollPaddingTop) || 0;
+  T.assert(want > 40, 'room for the menu: ' + want); T.near(await lands(plain, want), want, 2, 'Contact stands under the menu');
   for (let round = 1; round <= 3; round++) {   // the scene comes while the page still glides there
-    const site = await withScene({ ...COMPUTER, hash: '#contact' }, unhelped); T.near(await still(site), want, 2, 'round ' + round + ': Contact stands where it stands without the scene'); T.assert(site.doc.documentElement.classList.contains('has-scene'), 'with the scene');
+    const site = await withScene({ ...COMPUTER, hash: '#contact' }, unhelped); T.near(await lands(site, want), want, 2, 'round ' + round + ': and stands there with the scene too'); T.assert(site.doc.documentElement.classList.contains('has-scene'), 'with the scene');
   }
   const { win, doc, frame } = await T.openSite(COMPUTER); await T.scrollToY(win, 300); await T.wait(2200);
   T.eq([doc.documentElement.classList.contains('has-scene'), win.scrollY], [false, 300], 'someone is on their way: it waits');

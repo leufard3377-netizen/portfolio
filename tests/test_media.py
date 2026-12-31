@@ -405,7 +405,7 @@ class MainTest(unittest.TestCase):
             self.assertEqual(pm.main(list(args)), 0)
             return {n: s.call_count for n, s in spies.items() if s.call_count}
     def test_page_makes_only_the_page_files(self):
-        self.assertEqual(self.calls("--page"), {"card_picture": 14, "showreel_picture": 1, "loop": 6, "portrait": 1, "font": 1})
+        self.assertEqual(self.calls("--page"), {"card_picture": len(CARDS), "showreel_picture": 1, "loop": len(LOOPS), "portrait": 1, "font": 1})
     def test_posters_makes_only_the_posters(self):
         self.assertEqual(self.calls("--posters"), {"poster": len(pm.MEDIA)})
     def test_only_and_stills_together_are_refused(self):
