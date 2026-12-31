@@ -766,9 +766,12 @@ html:not(.js) .hero__play { display: none; }
   margin-bottom: 4px;
   color: var(--steel);
 }
+/* In these windows the title takes three lines. Balanced, the second would be the shortest. */
+@media (max-width: 419px), (min-width: 768px) and (max-width: 815px) {
+  .about .section__title { text-wrap: wrap; }
+}
 @media (max-width: 767px) {
   .about__inner { grid-template-columns: minmax(0, 1fr); }
-  .about .section__title { text-wrap: wrap; } /* balanced, the second of its three lines is the shortest */
   .about__portrait { width: 220px; }
   .about__body { font-size: 17px; }
 }

@@ -311,6 +311,16 @@ T.test('reveal: elements reveal once and stay revealed', async () => {
   await T.scrollToY(win, 0); await T.wait(100);
   T.assert(h.classList.contains('is-visible'), 'still revealed');
 });
+T.test('about: the title breaks well at every width', async () => {
+  const { win, doc, frame } = await T.openSite({ motion: 'off' }), words = $(doc, '.about .section__title').firstChild, r = doc.createRange();
+  const lines = () => { const L = []; for (const m of words.data.matchAll(/\S+/g)) { r.setStart(words, m.index); r.setEnd(words, m.index + m[0].length); const b = r.getBoundingClientRect(), l = L.at(-1); if (l && Math.abs(b.top - l.top) < 5) { l.right = b.right; l.text += ' ' + m[0]; } else L.push({ top: b.top, left: b.left, right: b.right, text: m[0] }); } return L; };
+  for (const width of [360, 390, 412, 430, 540, 600, 700, 740, 768, 800, 820, 1024, 1366, 1440, 1920]) {
+    frame.style.width = width + 'px'; await T.frames(win, 2);
+    const got = lines(), long = got.map(l => l.right - l.left), at = width + 'px: ' + got.map(l => l.text).join(' | ');
+    T.assert(got.length === 2 || got.length === 3, at + ': two or three lines');
+    if (got.length === 2) T.assert(long[0] < long[1] * 1.35 && long[1] < long[0] * 1.35, at + ': two lines of about one length'); else T.assert(long[1] > long[2] && long[2] > long[0] * 0.4, at + ': the middle one is not the shortest, the last is no single word');
+  }
+});
 T.test('reveal: cards in one row are staggered 80 ms per column', async () => {
   const delays = async (width, n, group, what) => {
     const { win, doc } = await T.openSite({ width }), row = $$(doc, '.row')[n], cards = $$(group ? $$(row, '.row__group')[group] : row, '.card');
